@@ -2,7 +2,7 @@
 
 ## Download
 
-A preview release is on the [Releases page](https://github.com/vgabi94/MusicSpin/releases). Download `musicspin-<version>-<rid>.tar.gz` and unpack it into a folder. `<rid>` is one of `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. Windows and Linux packages include FFmpeg 9.0 in `ffmpeg/`. macOS packages do not: install FFmpeg 9 yourself (see [FFmpeg](#ffmpeg)). On macOS the app is `MusicSpin.app`.
+A preview release is on the [Releases page](https://github.com/vgabi94/MusicSpin/releases). Download `musicspin-<version>-<rid>.tar.gz` and unpack it into a folder. `<rid>` is one of `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. Windows and Linux packages include FFmpeg 9.1 in `ffmpeg/`. macOS packages do not: install FFmpeg 9 yourself (see [FFmpeg](#ffmpeg)). On macOS the app is `MusicSpin.app`.
 
 You can also build a portable folder: `./eng/publish.sh` (Linux and macOS) or `./eng/publish.ps1` (Windows). See [Building](building.md).
 
@@ -17,7 +17,7 @@ MusicSpin/
 ├── music-spin(.exe)            CLI, self-contained single file
 ├── MusicSpin(.exe)             desktop app, self-contained single file (macOS: MusicSpin.app)
 ├── TagLibSharp.dll             LGPL tag library, kept outside the single file so it can be replaced
-├── ffmpeg/                     LGPL FFmpeg 9.0 shared libraries, when the package includes them
+├── ffmpeg/                     LGPL FFmpeg 9.1 shared libraries, when the package includes them
 ├── LICENSE, THIRD-PARTY-NOTICES.md
 └── .usrdata/                   the data folder, created on first use (see below)
 ```
@@ -96,7 +96,7 @@ Created with defaults by `doctor` (or by the first command that writes):
 
 ## FFmpeg
 
-MusicSpin decodes audio with FFmpeg's **shared libraries**, loaded at runtime. It needs **FFmpeg 9.0**: `avcodec-63`, `avformat-63`, `avutil-61` and `swresample-7`. FFmpeg 7.x/8.x libraries won't load.
+MusicSpin decodes audio with FFmpeg's **shared libraries**, loaded at runtime. It needs **FFmpeg 9.x** (the helper scripts install 9.1): `avcodec-63`, `avformat-63`, `avutil-61` and `swresample-7`. FFmpeg 7.x/8.x libraries won't load.
 
 Search order (the first location that contains the libraries wins; each location is also checked for `lib/` and `bin/` subfolders):
 
@@ -108,7 +108,7 @@ Search order (the first location that contains the libraries wins; each location
 
 On macOS, or when a build was made without the FFmpeg download:
 
-| OS | How to get FFmpeg 9.0 |
+| OS | How to get FFmpeg 9.1 |
 |---|---|
 | Linux | `./eng/get-ffmpeg.sh` downloads the BtbN LGPL shared build to `~/.local/share/MusicSpin/ffmpeg`. Most distributions still ship 7.x/8.x (Debian 13: 7.1). |
 | Windows | `./eng/get-ffmpeg.ps1` (BtbN LGPL shared build) installs it to `%LOCALAPPDATA%\MusicSpin\ffmpeg` |
