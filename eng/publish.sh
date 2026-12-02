@@ -6,7 +6,7 @@
 #   --all             all six RIDs
 #   --app-only        only the desktop app       --cli-only   only the CLI
 #   --ffmpeg-dir DIR  copy FFmpeg shared libraries from DIR (an extracted FFmpeg build) into ffmpeg/
-#   --download-ffmpeg download the LGPL shared FFmpeg 9.0 build for each win/linux RID into ffmpeg/
+#   --download-ffmpeg download the LGPL shared FFmpeg 9.1 build for each win/linux RID into ffmpeg/
 #   --out DIR         output root (default: artifacts/publish)
 #   --zip             also create <out>/musicspin-<version>-<rid>.zip
 #
@@ -72,7 +72,7 @@ download_ffmpeg_for() { # rid dest
     win-arm64) arch=winarm64; ext=zip ;;
     *) echo "  (no prebuilt LGPL FFmpeg for $rid; users install it, e.g. 'brew install ffmpeg' on macOS)"; return 0 ;;
   esac
-  local name="ffmpeg-n9.0-latest-${arch}-lgpl-shared-9.0"
+  local name="ffmpeg-n9.1-latest-${arch}-lgpl-shared-9.1"
   local tmp; tmp="$(mktemp -d)"
   echo "  downloading $name.$ext"
   curl -fsSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.$ext" -o "$tmp/ffmpeg.$ext"
@@ -106,7 +106,7 @@ copy_ffmpeg() { # src dest rid: only the runtime libraries MusicSpin needs, plus
     done
   fi
   for f in LICENSE.txt LICENSE COPYING.LGPLv2.1 COPYING.LGPLv3; do [[ -f "$src/$f" ]] && cp "$src/$f" "$dest/"; done
-  echo "FFmpeg shared libraries (LGPL). Replace with any FFmpeg 9.0 shared build. Source: https://ffmpeg.org" > "$dest/README.txt"
+  echo "FFmpeg shared libraries (LGPL). Replace with any ABI-compatible FFmpeg 9.x shared build (avcodec 63). Source: https://ffmpeg.org" > "$dest/README.txt"
 }
 
 make_app_bundle() { # dir exe

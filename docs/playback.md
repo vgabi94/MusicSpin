@@ -2,7 +2,7 @@
 
 ## Formats
 
-Decoding is done by FFmpeg 9.0 (shared libraries, loaded at runtime). `music-spin formats` shows what the loaded FFmpeg can decode:
+Decoding is done by FFmpeg 9.x (shared libraries, loaded at runtime; the helper scripts install 9.1). `music-spin formats` shows what the loaded FFmpeg can decode:
 
 | Lossless (hi-res capable) | Lossy |
 |---|---|

@@ -4,7 +4,7 @@
 
 `music-spin doctor [--backend auto|null] [--json]` checks three things and reports each one:
 
-1. **FFmpeg:** are the FFmpeg 9.0 shared libraries loadable? It shows the version, the license (and whether it is LGPL) and the folder they were loaded from.
+1. **FFmpeg:** are the FFmpeg 9.x shared libraries loadable? It shows the version, the license (and whether it is LGPL) and the folder they were loaded from.
 2. **Audio backend:** initializes miniaudio (or the null output) and counts playback devices.
 3. **Data folder:** resolves it (`portable` = the default `.usrdata` next to the executable, `environment` = `MUSICSPIN_DATA_DIR`, `override` = `--data-dir`; see [Data folder](getting-started.md#data-folder)), creates it and a default `settings.json` if missing, and checks that it is writable. It also reports whether `library.db` exists and its size.
 
@@ -161,7 +161,7 @@ MUSICSPIN_FPS=1 ./MusicSpin
 
 | Symptom | Cause and fix |
 |---|---|
-| Exit 6 `decoder_unavailable` | FFmpeg 9.0 not found. Ship it in `ffmpeg/` next to the executable, run `eng/get-ffmpeg.sh` / `.ps1`, or set `MUSICSPIN_FFMPEG_PATH` to the folder with the libraries. Distribution packages of FFmpeg 7.x/8.x are not compatible (different library versions) |
+| Exit 6 `decoder_unavailable` | FFmpeg 9.x not found. Ship it in `ffmpeg/` next to the executable, run `eng/get-ffmpeg.sh` / `.ps1`, or set `MUSICSPIN_FFMPEG_PATH` to the folder with the libraries. Distribution packages of FFmpeg 7.x/8.x are not compatible (different library versions) |
 | Exit 7 `audio_device_error` with `Unable to init device Default Device. Result: FailedToOpenBackendDevice` | The output device could not be opened: no sound card, a headless machine, a busy device in exclusive mode, or a format the device rejects. Check `music-spin devices` and pick one with `--device`. Try without `--exclusive`. On servers/CI use `--backend null`. After a failed `play`, the background player stays up in the `stopped` state with the queue loaded: run `music-spin quit` before retrying with different output options |
 | `ALSA lib ... cannot find card '0'` messages | Printed by libasound on machines without ALSA cards while miniaudio probes backends. Harmless. In background mode they go to `player.log` |
 | Exit 13 `player_not_running` | Control commands never start a player (except `resume` with a saved queue). Start one with `play` or `queue add`. After a crash the message mentions the stale pid. The next `play` cleans up |

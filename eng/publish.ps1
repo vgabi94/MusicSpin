@@ -52,14 +52,14 @@ function Copy-FFmpeg([string] $Source, [string] $Dest, [string] $TargetRid) {
     foreach ($f in 'LICENSE.txt', 'LICENSE', 'COPYING.LGPLv2.1', 'COPYING.LGPLv3') {
         if (Test-Path (Join-Path $Source $f)) { Copy-Item (Join-Path $Source $f) $Dest }
     }
-    'FFmpeg shared libraries (LGPL). Replace with any FFmpeg 9.0 shared build. Source: https://ffmpeg.org' |
+    'FFmpeg shared libraries (LGPL). Replace with any ABI-compatible FFmpeg 9.x shared build (avcodec 63). Source: https://ffmpeg.org' |
         Set-Content (Join-Path $Dest 'README.txt')
 }
 
 function Get-FFmpeg([string] $TargetRid, [string] $Dest) {
     $map = @{ 'win-x64' = 'win64'; 'win-arm64' = 'winarm64'; 'linux-x64' = 'linux64'; 'linux-arm64' = 'linuxarm64' }
     if (-not $map.ContainsKey($TargetRid)) { Write-Host "  (no prebuilt LGPL FFmpeg for $TargetRid)"; return }
-    $name = "ffmpeg-n9.0-latest-$($map[$TargetRid])-lgpl-shared-9.0"
+    $name = "ffmpeg-n9.1-latest-$($map[$TargetRid])-lgpl-shared-9.1"
     $ext = if ($TargetRid -like 'win-*') { 'zip' } else { 'tar.xz' }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null

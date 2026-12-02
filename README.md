@@ -26,7 +26,7 @@ It plays your files straight from your existing folders without ever modifying t
 
 ### Audio & Playback
 
-- **Hi-res & broad format support (FFmpeg 9.0):** Plays lossless formats (`FLAC`, `ALAC`, `WAV`/`W64`/`RF64`, `AIFF`, `DSD` `.dsf`/`.dff` decoded to PCM, `WavPack`, `APE`, `TTA`, `MLP`/`TrueHD`) and lossy formats (`MP3`, `AAC`, `Ogg Vorbis`, `Opus`, `WMA`, `Musepack`).
+- **Hi-res & broad format support (FFmpeg 9.1):** Plays lossless formats (`FLAC`, `ALAC`, `WAV`/`W64`/`RF64`, `AIFF`, `DSD` `.dsf`/`.dff` decoded to PCM, `WavPack`, `APE`, `TTA`, `MLP`/`TrueHD`) and lossy formats (`MP3`, `AAC`, `Ogg Vorbis`, `Opus`, `WMA`, `Musepack`).
 - **Bit-perfect & exclusive output:** Opens your audio device at the track's native sample rate and bit depth (`16-bit`, `24-bit`, or `32-bit float`) in exclusive mode (`WASAPI` on Windows, `CoreAudio` on macOS, `ALSA` on Linux). In shared mode, tracks are resampled once with `libsamplerate`'s highest-quality sinc converter when rates differ.
 - **Gapless playback:** Consecutive tracks with matching format transition without gaps, including lossy formats with encoder padding removed.
 - **Volume levelling (ReplayGain / EBU R128):** Off by default to keep audio untouched. Supports `auto` (album gain for albums in order, track gain for shuffle/radio), `track`, and `album` modes, reads existing tags or measures untagged tracks in the background, and prevents clipping (capped at +6 dB boost).
@@ -75,8 +75,8 @@ Prebuilt portable `.tar.gz` archives are available on the **[GitHub Releases](ht
 
 | Platform | Architectures | Included & Runtime Requirements |
 | --- | --- | --- |
-| **Windows** | `win-x64`, `win-arm64` | Self-contained (`MusicSpin.exe`, `music-spin.exe`) with **FFmpeg 9.0** bundled |
-| **Linux** | `linux-x64`, `linux-arm64` | Self-contained (`MusicSpin`, `music-spin`, `MusicSpin.png`) with **FFmpeg 9.0** bundled; requires system `libicu` (standard on desktop distros) |
+| **Windows** | `win-x64`, `win-arm64` | Self-contained (`MusicSpin.exe`, `music-spin.exe`) with **FFmpeg 9.1** bundled |
+| **Linux** | `linux-x64`, `linux-arm64` | Self-contained (`MusicSpin`, `music-spin`, `MusicSpin.png`) with **FFmpeg 9.1** bundled; requires system `libicu` (standard on desktop distros) |
 | **macOS** | `osx-x64`, `osx-arm64` | Self-contained (`MusicSpin.app`, `music-spin`); install FFmpeg 9 separately via `brew install ffmpeg` |
 
 ### Quick setup
@@ -98,7 +98,7 @@ Prebuilt portable `.tar.gz` archives are available on the **[GitHub Releases](ht
   - **Windows:** Visual Studio or [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++** workload.
   - **Linux:** `cc` / GCC (no ALSA or PulseAudio dev headers needed; for cross-building `linux-arm64`, install `gcc-aarch64-linux-gnu`).
   - **macOS:** Xcode Command Line Tools (`xcode-select --install`).
-- **FFmpeg 9.0 shared libraries** (downloaded automatically by the publish scripts on Windows/Linux, or installed via the helper scripts below; on macOS use `brew install ffmpeg`).
+- **FFmpeg 9.1 shared libraries** (downloaded automatically by the publish scripts on Windows/Linux, or installed via the helper scripts below; on macOS use `brew install ffmpeg`).
 
 ### Build a portable release folder (recommended)
 
@@ -122,7 +122,7 @@ This creates a ready-to-run portable folder in `artifacts/publish/<rid>/` contai
 
 ### Build, run, and test during development
 
-1. **Install FFmpeg 9.0 shared libraries once:**
+1. **Install FFmpeg 9.1 shared libraries once:**
 
    ```bash
    # Linux / macOS
@@ -214,7 +214,7 @@ Full client configurations and the tool reference are in [MCP server](docs/mcp.m
 
 ## Troubleshooting and Contributing
 
-- **Check your setup:** Run `music-spin doctor` to verify FFmpeg 9.0, audio devices, and `.usrdata` permissions, and `music-spin devices` to inspect available outputs.
+- **Check your setup:** Run `music-spin doctor` to verify FFmpeg 9.x, audio devices, and `.usrdata` permissions, and `music-spin devices` to inspect available outputs.
 - **Logs:** Background player logs are written to `.usrdata/player.log`, and desktop app errors/crashes to `.usrdata/app.log`.
 - **Common fixes:** See [Diagnostics → Common problems](docs/diagnostics.md#common-problems).
 - **Bugs & contributions:** Open an issue or pull request on [GitHub](https://github.com/vgabi94/MusicSpin/issues). Contributions are accepted under the project's license below.
