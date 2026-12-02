@@ -10,7 +10,8 @@
     <!--
       FFmpeg.AutoGen binds to exactly ONE FFmpeg ABI: 9.0.x => FFmpeg 9.0
       (avcodec-63, avformat-63, avutil-61, swresample-7). 8.x => FFmpeg 8 (avcodec-62), 7.1.1 => FFmpeg 7.1 (avcodec-61).
-      Bump together with the FFmpeg runtime you ship/require (see README "FFmpeg runtime").
+      FFmpeg 9.1 keeps those sonames, so eng/get-ffmpeg and publish download BtbN's n9.1 LGPL shared build
+      without bumping this package. Bump together with the FFmpeg runtime you ship/require (see README "FFmpeg runtime").
     -->
     <PackageVersion Include="FFmpeg.AutoGen" Version="9.0.1.1" />
   </ItemGroup>

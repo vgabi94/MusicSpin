@@ -3,7 +3,7 @@
 ## Requirements
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download). `global.json` pins 10.0.100 with `rollForward: latestFeature`.
-- FFmpeg 9.0 shared libraries at runtime, for playback, `info` and the FFmpeg-backed tests: `./eng/get-ffmpeg.sh` (Linux/macOS) or `./eng/get-ffmpeg.ps1` (Windows). See [Getting started → FFmpeg](getting-started.md#ffmpeg).
+- FFmpeg 9.x shared libraries at runtime (the helper scripts install the BtbN 9.1 LGPL build), for playback, `info` and the FFmpeg-backed tests: `./eng/get-ffmpeg.sh` (Linux/macOS) or `./eng/get-ffmpeg.ps1` (Windows). See [Getting started → FFmpeg](getting-started.md#ffmpeg).
 - Linux: `libicu`.
 
 ## Build and run
@@ -43,7 +43,7 @@ dotnet test --solution MusicSpin.slnx -- --timeout 300s       # abort a hung run
 | `MusicSpin.Tests.Ui` | Avalonia headless smoke test |
 
 - Error-path tests carry `[Trait("Category", "Unhappy")]`.
-- FFmpeg-backed tests skip themselves when FFmpeg 9.0 isn't installed.
+- FFmpeg-backed tests skip themselves when a compatible FFmpeg 9.x build isn't installed.
 - End-to-end player process tests run on every OS. On Windows the clean-shutdown test uses `music-spin player stop` (there is no `SIGTERM`); tests about Unix socket files and POSIX permissions skip themselves there.
 
 ## Publishing (self-contained single file)
@@ -65,7 +65,7 @@ dotnet test --solution MusicSpin.slnx -- --timeout 300s       # abort a hung run
 | `--all` | `-All` | all six RIDs |
 | `--app-only` / `--cli-only` | `-AppOnly` / `-CliOnly` | only one executable |
 | `--ffmpeg-dir DIR` | `-FFmpegDir` | copy FFmpeg shared libraries from an extracted build into `ffmpeg/` |
-| `--download-ffmpeg` | `-DownloadFFmpeg` | download the BtbN LGPL shared FFmpeg 9.0 build (win/linux RIDs) into `ffmpeg/` |
+| `--download-ffmpeg` | `-DownloadFFmpeg` | download the BtbN LGPL shared FFmpeg 9.1 build (win/linux RIDs) into `ffmpeg/` |
 | `--out DIR` | `-Out` | output root (default `artifacts/publish`) |
 | `--zip` | `-Zip` | also create `musicspin-<version>-<rid>.zip` |
 
@@ -102,7 +102,7 @@ Only the `.ico`, the 64 px PNG and the 128 px PNG are Avalonia resources. The ma
 **`ci.yml`** (push to `main`, pull requests, manual). A new push to a pull request cancels the run still in progress on it.
 
 - matrix: `ubuntu-latest`, `windows-latest`, `macos-latest`;
-- installs FFmpeg 9.0 with `eng/get-ffmpeg.sh` / `.ps1`;
+- installs FFmpeg 9.1 with `eng/get-ffmpeg.sh` / `.ps1`;
 - `dotnet restore`, `dotnet build -c Release`, then the three test projects, the Core and CLI ones with code coverage (see [Coverage](#coverage)). Every project runs even if an earlier one fails;
 - CLI smoke test: `music-spin --help`, and `doctor --backend null --json`, which must exit 0. If the FFmpeg download failed, the FFmpeg-backed tests skip themselves and this step fails the job (exit 6);
 - a `coverage summary` job merges the per-OS coverage into the run's summary page. It never fails the run.

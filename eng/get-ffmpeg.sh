@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Installs the FFmpeg shared libraries MusicSpin loads at runtime (FFmpeg 9.0, matching FFmpeg.AutoGen 9.0.x).
+# Installs the FFmpeg shared libraries MusicSpin loads at runtime (FFmpeg 9.1 LGPL; same sonames as FFmpeg.AutoGen 9.0.x).
 #   Linux: LGPL shared build from https://github.com/BtbN/FFmpeg-Builds -> ~/.local/share/MusicSpin/ffmpeg
 #   macOS: Homebrew `ffmpeg` (found automatically under /opt/homebrew/opt/ffmpeg/lib). Homebrew's build is GPL:
 #          fine for local development, but ship your own LGPL build with releases.
 # Usage: eng/get-ffmpeg.sh [destination-dir]
 set -euo pipefail
 
-FFMPEG_SERIES="9.0"
+FFMPEG_SERIES="9.1"
 
 case "$(uname -s)" in
   Darwin)

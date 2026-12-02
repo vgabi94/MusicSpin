@@ -4,7 +4,7 @@ MusicSpin itself is licensed under the GNU GPL, version 3 or later (see `LICENSE
 
 | Component | License | How it ships |
 |---|---|---|
-| [FFmpeg](https://ffmpeg.org) (libavcodec, libavformat, libavutil, libswresample) | LGPL-2.1-or-later / LGPL-3.0-or-later (LGPL builds only) | Separate shared libraries in `ffmpeg/` next to the executable (or installed by the user / found on the system). Never linked into MusicSpin; replace them with any ABI-compatible FFmpeg 9.0 build. Source: https://ffmpeg.org/download.html, build scripts: https://github.com/BtbN/FFmpeg-Builds |
+| [FFmpeg](https://ffmpeg.org) (libavcodec, libavformat, libavutil, libswresample) | LGPL-2.1-or-later / LGPL-3.0-or-later (LGPL builds only) | Separate shared libraries in `ffmpeg/` next to the executable (or installed by the user / found on the system). Never linked into MusicSpin; replace them with any ABI-compatible FFmpeg 9.x build. The helper scripts download BtbN's FFmpeg 9.1 LGPL shared build. Source: https://ffmpeg.org/download.html, build scripts: https://github.com/BtbN/FFmpeg-Builds |
 | [TagLib#](https://github.com/mono/taglib-sharp) (TagLibSharp 2.3.0) | LGPL-2.1-only | Separate `TagLibSharp.dll` next to the executable (excluded from the single-file bundle so it can be replaced). Source: https://github.com/mono/taglib-sharp |
 | [FFmpeg.AutoGen](https://github.com/Ruslan-B/FFmpeg.AutoGen) 9.0.1.1 | MIT | Inside the executable |
 | [miniaudio](https://miniaud.io) 0.11.25 | Public domain / MIT-0 | Compiled into the native `msaudio` library (native/msaudio), inside the executable, extracted on first run. License: native/msaudio/miniaudio/LICENSE |
@@ -30,7 +30,7 @@ The LGPL requires that users can replace the LGPL library with a modified versio
 LGPL code in its single-file executables:
 
 - FFmpeg is loaded at runtime from `MUSICSPIN_FFMPEG_PATH`, then `ffmpeg/` next to the executable, the per-user
-  install (`eng/get-ffmpeg.*`), Homebrew (macOS) and the system library path. Drop in another FFmpeg 9.0 shared build
+  install (`eng/get-ffmpeg.*`), Homebrew (macOS) and the system library path. Drop in another FFmpeg 9.x shared build
   to replace it.
 - `TagLibSharp.dll` is a loose file next to the executable; replace it with a compatible build.
 

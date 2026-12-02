@@ -37,12 +37,12 @@ jobs:
 
       # A failed download doesn't stop the tests (the FFmpeg-backed ones skip themselves, the rest still report),
       # but the job fails at the doctor check below.
-      - name: Install FFmpeg 9.0 shared libraries (Linux/macOS)
+      - name: Install FFmpeg 9.1 shared libraries (Linux/macOS)
         if: runner.os != 'Windows'
         continue-on-error: true
         run: ./eng/get-ffmpeg.sh
 
-      - name: Install FFmpeg 9.0 shared libraries (Windows)
+      - name: Install FFmpeg 9.1 shared libraries (Windows)
         if: runner.os == 'Windows'
         continue-on-error: true
         shell: pwsh

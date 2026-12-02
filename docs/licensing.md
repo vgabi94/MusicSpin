@@ -33,10 +33,10 @@ The LGPL allows a GPL application to use an LGPL library, provided users can **r
 **FFmpeg**
 
 - It is **never linked or embedded**. FFmpeg.AutoGen loads the shared libraries at runtime (`dlopen`/`LoadLibrary`).
-- Release builds put them in a loose `ffmpeg/` folder. Users can swap in any ABI-compatible FFmpeg 9.0 build, or point `MUSICSPIN_FFMPEG_PATH` at one.
+- Release builds put them in a loose `ffmpeg/` folder. Users can swap in any ABI-compatible FFmpeg 9.x build, or point `MUSICSPIN_FFMPEG_PATH` at one.
 - The publish scripts copy FFmpeg's own license files (`LICENSE.txt`, `COPYING.LGPL*` when present) into `ffmpeg/`.
 - **Only LGPL builds may be redistributed.** Builds configured with `--enable-gpl` or `--enable-nonfree` (for example Homebrew's) must not be shipped with MusicSpin. `music-spin doctor` and `music-spin formats` print the license of the loaded build (`"lgpl": true` in JSON).
-- The recommended source is BtbN's *LGPL shared* builds (`eng/get-ffmpeg.*`, `publish --download-ffmpeg`). For macOS, an LGPL FFmpeg 9.0 dylib set still has to be built or obtained. **Planned.**
+- The recommended source is BtbN's *LGPL shared* FFmpeg 9.1 builds (`eng/get-ffmpeg.*`, `publish --download-ffmpeg`). For macOS, an LGPL FFmpeg 9.x dylib set still has to be built or obtained. **Planned.**
 
 **TagLib#**
 
