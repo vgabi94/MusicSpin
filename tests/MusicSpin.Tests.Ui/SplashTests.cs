@@ -290,6 +290,63 @@ public sealed class SplashTests
 
     [AvaloniaFact]
     [Trait("Category", "Unhappy")]
+    public async Task Closing_the_splash_while_the_player_is_still_connecting_waits_and_quits_the_started_player()
+    {
+        RenderClock.KeepRunning();
+        await using var env = new StartupEnv();
+        var connectGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        env.Player.ConnectGate = connectGate;
+
+        var lifetime = new FakeDesktopLifetime();
+        SplashWindow? splash = null;
+        MainWindow? main = null;
+
+        try
+        {
+            var run = AppStartup.RunAsync(
+                lifetime,
+                () => splash = new SplashWindow { DataContext = new SplashViewModel() },
+                () =>
+                {
+                    main = AppComposition.CreateMainWindow(env.Services);
+                    return (env.Services, main);
+                },
+                w => ((MainWindowViewModel)w.DataContext!).InitializeAsync(),
+                env.Time,
+                env.Log);
+
+            splash!.Show();
+            await Gui.UntilAsync(() => main is not null && env.Player.ConnectsWaiting == 1,
+                "player spawned and connect still in flight");
+            var host = env.Player.Host!;
+            var player = ((MainWindowViewModel)main!.DataContext!).Player;
+            Assert.Equal(1, env.Player.AppStarts);
+            Assert.False(player.IsConnected);
+            Assert.False(main.IsVisible);
+
+            splash.Close();
+            await Gui.UntilAsync(() => player.IsClosing, "shutdown waiting for in-flight connect");
+            Assert.False(run.IsCompleted);
+
+            connectGate.SetResult();
+            await Gui.UntilAsync(() => run.IsCompleted, "cancelled startup cleanup");
+            await run;
+
+            Assert.False(main.IsVisible);
+            Assert.False(splash.IsVisible);
+            Assert.Equal(1, lifetime.ShutdownCalls);
+            Assert.Equal("quit", await host.Completion.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            connectGate.TrySetResult();
+            await CloseIfOpenAsync(main);
+            await CloseIfOpenAsync(splash);
+        }
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
     public async Task A_stalled_startup_opens_the_main_window_once_the_readiness_cap_elapses()
     {
         RenderClock.KeepRunning();

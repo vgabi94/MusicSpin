@@ -25,6 +25,9 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
     /// <summary>How often the app looks for the player again after losing it.</summary>
     public static TimeSpan ReconnectInterval { get; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long <see cref="ShutdownAsync"/> waits for an in-flight connect or a player quit.</summary>
+    public static TimeSpan ShutdownTimeout { get; } = TimeSpan.FromSeconds(5);
+
     private readonly IPlayerConnector _connector;
     private readonly TimeProvider _time;
     private readonly IUiDispatcher _ui;
@@ -46,6 +49,9 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>A <c>status</c> request is on its way (a poll meanwhile is skipped).</summary>
     internal bool IsRefreshing => Volatile.Read(ref _refreshing) == 1;
+
+    /// <summary><see cref="ShutdownAsync"/> has begun (tests wait on this before releasing a gated connect).</summary>
+    internal bool IsClosing => _closing;
 
     /// <summary>
     /// For tests: awaited at a named step, to make something happen exactly there: "command connected" (a command has
@@ -190,14 +196,17 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
         {
             await EnsureConnectedAsync(start: true).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (_life.IsCancellationRequested)
+        catch (OperationCanceledException) when (_life.IsCancellationRequested || _closing)
         {
             // closing while still connecting
         }
         catch (MusicSpinException ex)
         {
-            Raise(ex.Message);
-            ScheduleReconnect();
+            if (!_closing)
+            {
+                Raise(ex.Message);
+                ScheduleReconnect();
+            }
         }
     }
 
@@ -529,6 +538,8 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>
     /// Closing the window: the music stops (paused, so <c>resume</c> continues). A player the app started is shut down.
+    /// Waits (up to <see cref="ShutdownTimeout"/>) for an in-flight connect so a player spawned during startup still
+    /// receives <c>quit</c> instead of being left running.
     /// </summary>
     public async Task ShutdownAsync()
     {
@@ -540,7 +551,21 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
             await restarting.Task.ConfigureAwait(false); // the player the restart starts is the one to shut down
         }
 
-        if (_client is not { } client)
+        var acquired = await WaitForConnectAsync().ConfigureAwait(false);
+        PlayerClient? client;
+        try
+        {
+            client = _client;
+        }
+        finally
+        {
+            if (acquired)
+            {
+                _connectLock.Release();
+            }
+        }
+
+        if (client is null)
         {
             return;
         }
@@ -549,7 +574,7 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
         {
             if (StartedPlayer)
             {
-                await client.QuitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                await client.QuitAsync(ShutdownTimeout).ConfigureAwait(false);
             }
             else if (State == PlayerState.Playing)
             {
@@ -559,6 +584,26 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
         catch (MusicSpinException)
         {
             // the player is gone already
+        }
+    }
+
+    private async Task<bool> WaitForConnectAsync()
+    {
+        if (_connectLock.Wait(0))
+        {
+            return true;
+        }
+
+        using var wait = new CancellationTokenSource(ShutdownTimeout, _time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(wait.Token, _life.Token);
+        try
+        {
+            await _connectLock.WaitAsync(linked.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
         }
     }
 
@@ -643,7 +688,7 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
 
             return true;
         }
-        catch (OperationCanceledException) when (_life.IsCancellationRequested)
+        catch (OperationCanceledException) when (_life.IsCancellationRequested || _closing)
         {
             return false; // closing
         }
@@ -814,16 +859,44 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
                 return connected;
             }
 
+            if (_closing && _restarting is null)
+            {
+                throw new OperationCanceledException();
+            }
+
             PlayerClient client;
+            var started = false;
             if (start)
             {
-                var (made, started) = await _connector.ConnectOrStartAsync(_output(), _life.Token).ConfigureAwait(false);
-                client = made;
+                (client, started) = await _connector.ConnectOrStartAsync(_output(), _life.Token).ConfigureAwait(false);
                 StartedPlayer |= started;
             }
             else
             {
                 client = await _connector.ConnectAsync(_life.Token).ConfigureAwait(false);
+            }
+
+            if (_life.IsCancellationRequested)
+            {
+                // Disposed while connecting: quit a player we just started before dropping the socket.
+                await DisposeUnpublishedAsync(client, started).ConfigureAwait(false);
+                _life.Token.ThrowIfCancellationRequested();
+            }
+
+            if (_closing && _restarting is null)
+            {
+                // Closing while connecting: hand an app-started player to ShutdownAsync to quit without opening an
+                // event stream or posting UI updates; drop a connection to an already-running player.
+                if (StartedPlayer)
+                {
+                    _client = client;
+                }
+                else
+                {
+                    await client.DisposeAsync().ConfigureAwait(false);
+                }
+
+                throw new OperationCanceledException();
             }
 
             PlayerClient events;
@@ -833,14 +906,14 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
             }
             catch
             {
-                await client.DisposeAsync().ConfigureAwait(false);
+                await DisposeUnpublishedAsync(client, started && (_life.IsCancellationRequested || _closing)).ConfigureAwait(false);
                 throw;
             }
 
             if (_life.IsCancellationRequested)
             {
                 // Disposed while connecting: DisposeAsync has already dropped the connection, so these would leak.
-                await client.DisposeAsync().ConfigureAwait(false);
+                await DisposeUnpublishedAsync(client, started).ConfigureAwait(false);
                 await events.DisposeAsync().ConfigureAwait(false);
                 _life.Token.ThrowIfCancellationRequested();
             }
@@ -863,6 +936,25 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
         finally
         {
             _connectLock.Release();
+        }
+    }
+
+    private static async Task DisposeUnpublishedAsync(PlayerClient client, bool quit)
+    {
+        try
+        {
+            if (quit)
+            {
+                await client.QuitAsync(ShutdownTimeout).ConfigureAwait(false);
+            }
+        }
+        catch (MusicSpinException)
+        {
+            // the player is gone already
+        }
+        finally
+        {
+            await client.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -989,7 +1081,7 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
     {
         lock (_reconnectGate)
         {
-            if (_life.IsCancellationRequested || _reconnect is not null)
+            if (_life.IsCancellationRequested || _closing || _reconnect is not null)
             {
                 return;
             }
