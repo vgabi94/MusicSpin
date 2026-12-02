@@ -865,10 +865,10 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
             }
 
             PlayerClient client;
-            var started = false;
             if (start)
             {
-                (client, started) = await _connector.ConnectOrStartAsync(_output(), _life.Token).ConfigureAwait(false);
+                var (made, started) = await _connector.ConnectOrStartAsync(_output(), _life.Token).ConfigureAwait(false);
+                client = made;
                 StartedPlayer |= started;
             }
             else
@@ -876,26 +876,12 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
                 client = await _connector.ConnectAsync(_life.Token).ConfigureAwait(false);
             }
 
-            if (_life.IsCancellationRequested)
+            if (_life.IsCancellationRequested || (_closing && _restarting is null))
             {
-                // Disposed while connecting: quit a player we just started before dropping the socket.
-                await DisposeUnpublishedAsync(client, started).ConfigureAwait(false);
-                _life.Token.ThrowIfCancellationRequested();
-            }
-
-            if (_closing && _restarting is null)
-            {
-                // Closing while connecting: hand an app-started player to ShutdownAsync to quit without opening an
-                // event stream or posting UI updates; drop a connection to an already-running player.
-                if (StartedPlayer)
-                {
-                    _client = client;
-                }
-                else
-                {
-                    await client.DisposeAsync().ConfigureAwait(false);
-                }
-
+                // Closing or disposed while connecting: quit an app-started player right here before releasing
+                // _connectLock so both ShutdownAsync waiting on the lock and a late finish after ShutdownTimeout
+                // are covered, without opening an event stream or posting UI updates.
+                await DisposeUnpublishedAsync(client, StartedPlayer).ConfigureAwait(false);
                 throw new OperationCanceledException();
             }
 
@@ -906,16 +892,16 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
             }
             catch
             {
-                await DisposeUnpublishedAsync(client, started && (_life.IsCancellationRequested || _closing)).ConfigureAwait(false);
+                await DisposeUnpublishedAsync(client, StartedPlayer && (_life.IsCancellationRequested || _closing)).ConfigureAwait(false);
                 throw;
             }
 
-            if (_life.IsCancellationRequested)
+            if (_life.IsCancellationRequested || (_closing && _restarting is null))
             {
-                // Disposed while connecting: DisposeAsync has already dropped the connection, so these would leak.
-                await DisposeUnpublishedAsync(client, started).ConfigureAwait(false);
+                // Closing or disposed while connecting: quit an app-started player and drop both sockets.
+                await DisposeUnpublishedAsync(client, StartedPlayer).ConfigureAwait(false);
                 await events.DisposeAsync().ConfigureAwait(false);
-                _life.Token.ThrowIfCancellationRequested();
+                throw new OperationCanceledException();
             }
 
             _client = client;

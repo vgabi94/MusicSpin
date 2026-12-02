@@ -468,6 +468,28 @@ public sealed class PlayerViewModelTests : IAsyncDisposable
         Assert.Empty(Notices());
     }
 
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task A_connect_that_finishes_after_shutdown_timed_out_still_quits_the_started_player()
+    {
+        var gate = _player.ConnectGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = _vm.StartAsync();
+        await _ui.UntilAsync(() => _player.ConnectsWaiting == 1 && _player.AppStarts == 1, "started player connect in flight");
+
+        var shutdown = _vm.ShutdownAsync();
+        _time.Advance(PlayerViewModel.ShutdownTimeout);
+        await shutdown.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.True(_player.IsRunning);
+
+        // Connect completes after ShutdownAsync timed out, before DisposeAsync runs.
+        gate.SetResult();
+        await start.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, _player.Count("quit"));
+        Assert.False(_player.IsRunning);
+        Assert.Empty(Notices());
+    }
+
     /// <summary>The request without its id and command.</summary>
     private static string Args(JsonElement request)
         => JsonSerializer.Serialize(request.EnumerateObject().Where(p => p.Name is not ("id" or "cmd")).ToDictionary(p => p.Name, p => p.Value));
