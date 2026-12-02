@@ -30,6 +30,14 @@ internal sealed class InProcessPlayer(DataDirectory data) : IPlayerConnector, IA
     /// <summary>False: the app can't start a player (as when the CLI is missing), only connect to a running one.</summary>
     public bool AllowStart { get; set; } = true;
 
+    /// <summary>Set: <see cref="ConnectOrStartAsync"/> waits here after starting the player, before returning its client.</summary>
+    public TaskCompletionSource? ConnectGate { get; set; }
+
+    /// <summary>Connects waiting at <see cref="ConnectGate"/> now.</summary>
+    public int ConnectsWaiting => Volatile.Read(ref _connectsWaiting);
+
+    private int _connectsWaiting;
+
     /// <summary>Adds fake audio for <paramref name="paths"/> (each <paramref name="seconds"/> long).</summary>
     public void AddTracks(IEnumerable<string> paths, double seconds = 30)
     {
@@ -80,8 +88,9 @@ internal sealed class InProcessPlayer(DataDirectory data) : IPlayerConnector, IA
     /// <summary>A separate client, as the CLI would use.</summary>
     public Task<PlayerClient> ConnectOtherAsync() => PlayerClient.ConnectAsync(Endpoint, cancellationToken: TestContext.Current.CancellationToken);
 
-    public Task<(PlayerClient Client, bool Started)> ConnectOrStartAsync(CancellationToken cancellationToken)
-        => PlayerConnector.ConnectOrStartAsync(Endpoint, _ =>
+    public async Task<(PlayerClient Client, bool Started)> ConnectOrStartAsync(CancellationToken cancellationToken)
+    {
+        var result = await PlayerConnector.ConnectOrStartAsync(Endpoint, _ =>
         {
             if (!AllowStart)
             {
@@ -92,6 +101,27 @@ internal sealed class InProcessPlayer(DataDirectory data) : IPlayerConnector, IA
             AppStarts++;
             return Task.FromResult<IPlayerProcess?>(null);
         }, TimeSpan.FromSeconds(10), cancellationToken: cancellationToken);
+
+        if (ConnectGate is { } gate)
+        {
+            Interlocked.Increment(ref _connectsWaiting);
+            try
+            {
+                await gate.Task.WaitAsync(cancellationToken);
+            }
+            catch
+            {
+                await result.Client.DisposeAsync();
+                throw;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _connectsWaiting);
+            }
+        }
+
+        return result;
+    }
 
     public Task<PlayerClient> ConnectAsync(CancellationToken cancellationToken)
         => PlayerClient.ConnectAsync(Endpoint, cancellationToken: cancellationToken);
