@@ -35,7 +35,7 @@
                 <Setter Property="Width" Value="{StaticResource KitDeckUnits}" />
                 <Setter Property="Height" Value="{StaticResource KitDeckUnitsHigh}" />
             </Style>
-            <Style Selector="^ /template/ Svg.plate">
+            <Style Selector="^ /template/ Svg.plate, ^ /template/ controls|SvgShadow.plate">
                 <Setter Property="Width" Value="{StaticResource KitDeckUnits}" />
                 <Setter Property="Height" Value="{StaticResource KitDeckUnitsHigh}" />
             </Style>
@@ -82,7 +82,12 @@
                 <Setter Property="Height" Value="1200" />
                 <Setter Property="RenderTransformOrigin" Value="300,300" />
             </Style>
-            <Style Selector="^ /template/ Svg.armDrawing">
+            <Style Selector="^ /template/ Panel.armShadow">
+                <Setter Property="Width" Value="600" />
+                <Setter Property="Height" Value="1200" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+            </Style>
+            <Style Selector="^ /template/ Svg.armDrawing, ^ /template/ controls|SvgShadow.armDrawing">
                 <Setter Property="Width" Value="600" />
                 <Setter Property="Height" Value="1200" />
             </Style>
@@ -116,6 +121,9 @@
                                                 Angle="{TemplateBinding Angle}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
+                                <Panel Name="PART_ArmShadow" Classes="armShadow">
+                                    <controls:SvgShadow Name="PART_ArmShadowBlur" Classes="armDrawing armShadowBlur soft" Path="avares://MusicSpin/Assets/Decks/walnut-arm.svg" />
+                                </Panel>
                                 <Svg Name="PART_ArmDrawing" Classes="armDrawing" Path="avares://MusicSpin/Assets/Decks/walnut-arm.svg" />
                                 <Canvas>
                                     <Border Name="PART_Stylus" />
@@ -207,6 +215,9 @@
                                                 Angle="{TemplateBinding Angle}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
+                                <Panel Name="PART_ArmShadow" Classes="armShadow">
+                                    <controls:SvgShadow Name="PART_ArmShadowBlur" Classes="armDrawing armShadowBlur soft" Path="avares://MusicSpin/Assets/Decks/aluminium-arm.svg" />
+                                </Panel>
                                 <Svg Name="PART_ArmDrawing" Classes="armDrawing" Path="avares://MusicSpin/Assets/Decks/aluminium-arm.svg" />
                                 <Canvas>
                                     <!-- The counterweight's ring, in the album colour. -->
@@ -306,7 +317,8 @@
                         <Canvas Classes="units">
                             <!-- The carbon-fibre weave (the study's SVG pattern, which the SVG renderer doesn't draw). -->
                             <Polygon Classes="weaveShadow soft" />
-                            <Polygon Classes="weave" />
+                            <Polygon Classes="weaveBase" />
+                            <Polygon Classes="weave soft" />
                             <Svg Classes="plate" Path="avares://MusicSpin/Assets/Decks/carbon-deck.svg" />
                             <!-- The hairline edge light, faint until the platter turns. -->
                             <Polygon Name="EdgeLight" Classes="edge" Stroke="{TemplateBinding Accent}" />
@@ -325,10 +337,13 @@
                                                 Angle="{TemplateBinding Angle}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
+                                <Panel Name="PART_ArmShadow" Classes="armShadow">
+                                    <controls:SvgShadow Name="PART_ArmShadowBlur" Classes="armDrawing armShadowBlur soft" Path="avares://MusicSpin/Assets/Decks/carbon-arm.svg" />
+                                </Panel>
                                 <Svg Name="PART_ArmDrawing" Classes="armDrawing" Path="avares://MusicSpin/Assets/Decks/carbon-arm.svg" />
                                 <!-- The signal line down the blade and the dot in the headshell: lit while the stylus is in the groove. -->
                                 <Canvas Name="Signal" Classes="signal">
-                                    <Path Classes="signalGlow" Stroke="{TemplateBinding Accent}" />
+                                    <Path Classes="signalGlow soft" Stroke="{TemplateBinding Accent}" />
                                     <Path Classes="signalLine" Stroke="{TemplateBinding Accent}" />
                                     <Ellipse Classes="signalDot" Fill="{TemplateBinding Accent}" />
                                 </Canvas>
@@ -341,8 +356,11 @@
                 </ControlTemplate>
             </Setter>
             <!-- 16-unit tiles of four 8-unit squares (two shaded across, two down), turned 45°; the slab's shadow under it. -->
-            <Style Selector="^ /template/ Polygon.weave, ^ /template/ Polygon.weaveShadow">
+            <Style Selector="^ /template/ Polygon.weave, ^ /template/ Polygon.weaveBase, ^ /template/ Polygon.weaveShadow">
                 <Setter Property="Points" Value="60,0 1260,0 1320,60 1320,1020 1260,1080 60,1080 0,1020 0,60" />
+            </Style>
+            <Style Selector="^ /template/ Polygon.weaveBase">
+                <Setter Property="Fill" Value="#121315" />
             </Style>
             <!-- The slab's shadow (a drop shadow 30 down, blurred 40, at .75), on its own (.soft: Styles/NowPlaying.axaml). -->
             <Style Selector="^ /template/ Polygon.weaveShadow">
@@ -441,6 +459,8 @@
                 <Setter Property="StrokeLineCap" Value="Round" />
             </Style>
             <Style Selector="^ /template/ Path.signalGlow">
+                <Setter Property="Width" Value="600" />
+                <Setter Property="Height" Value="1200" />
                 <Setter Property="Data" Value="M300,340 L332,928" />
                 <Setter Property="StrokeThickness" Value="6" />
                 <Setter Property="StrokeLineCap" Value="Round" />
@@ -497,6 +517,9 @@
                                                 Angle="{TemplateBinding Angle}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
+                                <Panel Name="PART_ArmShadow" Classes="armShadow">
+                                    <controls:SvgShadow Name="PART_ArmShadowBlur" Classes="armDrawing armShadowBlur soft" Path="avares://MusicSpin/Assets/Decks/piano-arm.svg" />
+                                </Panel>
                                 <Svg Name="PART_ArmDrawing" Classes="armDrawing" Path="avares://MusicSpin/Assets/Decks/piano-arm.svg" />
                                 <Canvas>
                                     <Border Name="PART_Stylus" />
@@ -595,9 +618,13 @@
                                                 Angle="{TemplateBinding Angle}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <!-- The rails and the housing, over the record; the line on the housing lit while playing. -->
+                            <controls:SvgShadow Classes="plate railsShadow soft" Path="avares://MusicSpin/Assets/Decks/linear-rails.svg" />
                             <Svg Name="Rails" Classes="plate rails" Path="avares://MusicSpin/Assets/Decks/linear-rails.svg" />
                             <Line Name="Track" Classes="track" Stroke="{TemplateBinding Accent}" />
                             <Panel Name="PART_Arm" Classes="arm">
+                                <Panel Name="PART_ArmShadow" Classes="armShadow">
+                                    <controls:SvgShadow Name="PART_ArmShadowBlur" Classes="armDrawing armShadowBlur soft" Path="avares://MusicSpin/Assets/Decks/linear-arm.svg" />
+                                </Panel>
                                 <Svg Name="PART_ArmDrawing" Classes="armDrawing" Path="avares://MusicSpin/Assets/Decks/linear-arm.svg" />
                                 <Canvas>
                                     <Border Name="PART_Stylus" />
@@ -638,9 +665,12 @@
             <Style Selector="^ /template/ Ellipse.top">
                 <Setter Property="Fill" Value="#2B2A28" />
             </Style>
-            <Style Selector="^ /template/ Svg.rails">
+            <Style Selector="^ /template/ controls|SvgShadow.railsShadow">
+                <Setter Property="Opacity" Value="0.44" />
+                <Setter Property="RenderTransform" Value="translate(10px, 16px)" />
+                <Setter Property="IsHitTestVisible" Value="False" />
                 <Setter Property="Effect">
-                    <DropShadowEffect OffsetX="10" OffsetY="16" BlurRadius="6" Color="Black" Opacity="0.44" />
+                    <BlurEffect Radius="6" />
                 </Setter>
             </Style>
             <Style Selector="^ /template/ Line.track">
@@ -701,7 +731,9 @@
                             <Svg Classes="plate" Path="avares://MusicSpin/Assets/Decks/acrylic-deck.svg" />
                             <!-- The edge light along the bottom, in the album colour while the platter spins. -->
                             <Panel Name="EdgeLight" Classes="edgeLight">
-                                <Border Classes="glow" Background="{TemplateBinding Accent}" />
+                                <Panel Classes="edgeGlowCache soft">
+                                    <Border Classes="glow" Background="{TemplateBinding Accent}" />
+                                </Panel>
                                 <Border Classes="bar" Background="{TemplateBinding Accent}" />
                             </Panel>
                             <controls:DeckText Classes="name" Text="MUSIC SPIN" />
@@ -714,6 +746,9 @@
                                                 Angle="{TemplateBinding Angle}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
+                                <Panel Name="PART_ArmShadow" Classes="armShadow">
+                                    <controls:SvgShadow Name="PART_ArmShadowBlur" Classes="armDrawing armShadowBlur soft" Path="avares://MusicSpin/Assets/Decks/acrylic-arm.svg" />
+                                </Panel>
                                 <Svg Name="PART_ArmDrawing" Classes="armDrawing" Path="avares://MusicSpin/Assets/Decks/acrylic-arm.svg" />
                                 <Canvas>
                                     <Border Name="PART_Stylus" />
@@ -761,11 +796,16 @@
             <Style Selector="^:spinning /template/ Panel.edgeLight">
                 <Setter Property="Opacity" Value="0.9" />
             </Style>
-            <Style Selector="^ /template/ Panel.edgeLight > Border">
+            <Style Selector="^ /template/ Panel.edgeLight Border">
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
-            <Style Selector="^ /template/ Panel.edgeLight > Border.glow">
-                <Setter Property="Margin" Value="-8" />
+            <!-- Room round the glow for its 30-unit blur when drawn into a cached image. -->
+            <Style Selector="^ /template/ Panel.edgeGlowCache">
+                <Setter Property="Margin" Value="-48" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+            </Style>
+            <Style Selector="^ /template/ Panel.edgeGlowCache > Border.glow">
+                <Setter Property="Margin" Value="40" />
                 <Setter Property="Effect">
                     <BlurEffect Radius="30" />
                 </Setter>

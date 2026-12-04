@@ -466,7 +466,9 @@ src/MusicSpin.App/
 - **Shadows under a spinning record.** A blurred shadow (a `BoxShadow` or an effect) is blurred again every frame
   it is drawn, and anything under a spinning record is drawn every frame. So each soft shadow there is on its own
   element, drawn after the hard edge or ring it shared a border with (as Avalonia drew the pair): the decks' plinth
-  shadows, Carbon's slab and Classic's arm draw through a `BitmapCache` (in Now Playing's deck only; Settings' still
+  shadows, Carbon's slab, weave and signal glow, Linear's rails shadow, Acrylic's edge glow, Classic's arm shadow and
+  the kit decks' arm shadows (`SvgShadow` silhouettes behind the crisp SVGs, drawn live only while `:armDropping`
+  animates the blur) draw through a `BitmapCache` (in Now Playing's deck only; Settings' still
   previews don't), and round things draw `DiscShadow`, a radial gradient as a Gaussian blurs a disc, with no blur at
   all: the platters' rims and the scene's record. A box
   shadow's offset is in the window's pixels whatever the scale (Avalonia applies it after the transform), so

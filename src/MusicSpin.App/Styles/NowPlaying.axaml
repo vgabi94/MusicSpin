@@ -192,6 +192,10 @@
     <Style Selector="controls|DeckHost :is(controls|DeckView) /template/ :is(Control).soft">
         <Setter Property="CacheMode" Value="{Binding $parent[controls:DeckHost].SoftCache}" />
     </Style>
+    <!-- While a kit deck's arm drops or lifts, its shadow blur animates every frame: draw live so the cache does not thrash. -->
+    <Style Selector="controls|DeckHost controls|KitDeckView:armDropping /template/ :is(Control).armShadowBlur">
+        <Setter Property="CacheMode" Value="{x:Null}" />
+    </Style>
 
     <!-- The overlay: sliding up into place (mockup: .nowplaying). BgBrush lives on NowPlayingView so its MotionCache is opaque. -->
     <Style Selector="controls|SlidePanel.nowPlaying">
