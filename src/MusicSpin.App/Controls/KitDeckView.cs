@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Primitives;
@@ -27,9 +28,11 @@ namespace MusicSpin.App.Controls;
 /// </para>
 /// </remarks>
 [TemplatePart("PART_Arm", typeof(Control))]
+[TemplatePart("PART_ArmShadow", typeof(Control))]
+[TemplatePart("PART_ArmShadowBlur", typeof(Control))]
 [TemplatePart("PART_ArmDrawing", typeof(Control))]
 [TemplatePart("PART_Stylus", typeof(Control))]
-[PseudoClasses(":spinning", ":armOn", ":armDown")]
+[PseudoClasses(":spinning", ":armOn", ":armDown", ":armDropping")]
 public sealed class KitDeckView : DeckView
 {
     /// <summary>A lifted arm's scale (kit: .arm scale 1.035).</summary>
@@ -56,8 +59,14 @@ public sealed class KitDeckView : DeckView
     public static readonly DirectProperty<KitDeckView, string> SpeedTextProperty =
         AvaloniaProperty.RegisterDirect<KitDeckView, string>(nameof(SpeedText), d => d.SpeedText);
 
+    private readonly MatrixTransform _armTransform = new();
+    private readonly TranslateTransform _shadowTransform = new();
+    private readonly BlurEffect _armShadowBlur = new();
     private Control? _arm;
-    private Control? _drawing;
+    private Control? _shadow;
+    private Control? _shadowBlur;
+    private double _shadowDrop = double.NaN;
+    private double? _pendingDropTarget;
 
     /// <summary>The arm's angle on its rest, in degrees clockwise.</summary>
     public double RestAngle
@@ -122,10 +131,16 @@ public sealed class KitDeckView : DeckView
         ArgumentNullException.ThrowIfNull(e);
         base.OnApplyTemplate(e);
         _arm = e.NameScope.Find<Control>("PART_Arm");
-        _drawing = e.NameScope.Find<Control>("PART_ArmDrawing");
+        _shadow = e.NameScope.Find<Control>("PART_ArmShadow");
+        _shadowBlur = e.NameScope.Find<Control>("PART_ArmShadowBlur");
         Stylus = e.NameScope.Find<Control>("PART_Stylus");
+        _arm?.RenderTransform = _armTransform;
+        _shadow?.RenderTransform = _shadowTransform;
+        _shadowBlur?.Effect = _armShadowBlur;
+        _shadowDrop = double.NaN;
         Place();
         Mark();
+        UpdateDropping();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -135,10 +150,28 @@ public sealed class KitDeckView : DeckView
         if (change.Property == ArmProperty)
         {
             Swing = Arm == ArmState.Parked ? 0 : 1;
-            Drop = Arm == ArmState.Lowered ? 1 : 0;
+            var target = Arm == ArmState.Lowered ? 1.0 : 0.0;
+            _pendingDropTarget = target;
+            Drop = target;
+            if (Drop == target)
+            {
+                _pendingDropTarget = null;
+            }
+
             Mark();
+            UpdateDropping();
         }
-        else if (change.Property == SwingProperty || change.Property == DropProperty || change.Property == RestAngleProperty
+        else if (change.Property == DropProperty)
+        {
+            if (_pendingDropTarget is { } target && Drop == target)
+            {
+                _pendingDropTarget = null;
+            }
+
+            Place();
+            UpdateDropping();
+        }
+        else if (change.Property == SwingProperty || change.Property == RestAngleProperty
                  || change.Property == PlayAngleProperty || change.Property == CarriageTravelProperty)
         {
             Place();
@@ -151,6 +184,10 @@ public sealed class KitDeckView : DeckView
         {
             SpeedText = Format(Speed);
         }
+        else if (change.Property == TransitionsProperty)
+        {
+            UpdateDropping();
+        }
     }
 
     private static string Format(double rpm) => rpm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
@@ -162,20 +199,49 @@ public sealed class KitDeckView : DeckView
         PseudoClasses.Set(":armDown", Arm == ArmState.Lowered);
     }
 
+    private void UpdateDropping()
+    {
+        var dropping = Drop is > 0 and < 1
+                       || (_pendingDropTarget is { } target && Drop != target && HasDropTransition());
+        PseudoClasses.Set(":armDropping", dropping);
+    }
+
+    private bool HasDropTransition()
+    {
+        if (Transitions is not { Count: > 0 } transitions)
+        {
+            return false;
+        }
+
+        foreach (var transition in transitions)
+        {
+            if (transition is TransitionBase t && t.Property == DropProperty && t.Duration > TimeSpan.Zero)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void Place()
     {
-        _arm?.RenderTransform = new MatrixTransform(ArmTransform(Swing, Drop));
-        if (_drawing is not null)
+        _armTransform.Matrix = ArmTransform(Swing, Drop);
+        if (Drop != _shadowDrop)
         {
+            _shadowDrop = Drop;
             var offset = LiftedShadowOffset + ((LoweredShadowOffset - LiftedShadowOffset) * Drop);
-            _drawing.Effect = new DropShadowEffect
+            (_shadowTransform.X, _shadowTransform.Y) = (offset.X, offset.Y);
+            if (_shadow is not null)
             {
-                OffsetX = offset.X,
-                OffsetY = offset.Y,
-                BlurRadius = LiftedShadowBlur + (Drop * (LoweredShadowBlur - LiftedShadowBlur)),
-                Color = Colors.Black,
-                Opacity = LiftedShadowOpacity + (Drop * (LoweredShadowOpacity - LiftedShadowOpacity)),
-            };
+                _shadow.Opacity = LiftedShadowOpacity + (Drop * (LoweredShadowOpacity - LiftedShadowOpacity));
+            }
+
+            if (_shadowBlur is not null)
+            {
+                _armShadowBlur.Radius = LiftedShadowBlur + (Drop * (LoweredShadowBlur - LiftedShadowBlur));
+                _shadowBlur.InvalidateVisual();
+            }
         }
     }
 }

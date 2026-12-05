@@ -834,4 +834,254 @@ public sealed class MotionCostTests
         Assert.False(layer.IsMoving);
         Assert.All(targets, c => Assert.False(CompositorCache(c).HasCache, $"{c.Name} cleared after reversal"));
     }
+
+    // ---- #235: kit deck arm reuse and static deck effect caching ------------------------------------------------
+
+    public static TheoryData<string> KitDesigns => [.. DeckDesigns.All.Select(d => d.Id).Where(id => id != "classic")];
+
+    [AvaloniaTheory]
+    [MemberData(nameof(KitDesigns))]
+    public async Task KitDeck_reuses_arm_transforms_and_shadow_blur_across_swing_and_drop_and_caches_at_rest(string design)
+    {
+        await using var app = await OpenAsync(design);
+        await PlayAsync(app, PlayerState.Stopped);
+        app.ViewModel.NowPlaying.Open();
+        Gui.FinishAnimations(Settled);
+        var host = Gui.Find<DeckHost>(app.Window, "Deck");
+        var deck = Assert.IsType<KitDeckView>(host.Deck);
+        var arm = deck.ArmPart!;
+        var shadow = deck.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "PART_ArmShadow");
+        var shadowBlur = deck.GetVisualDescendants().OfType<SvgShadow>().Single(c => c.Name == "PART_ArmShadowBlur");
+        var drawing = deck.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "PART_ArmDrawing");
+
+        Assert.Null(drawing.Effect);
+        var armTransform = Assert.IsType<MatrixTransform>(arm.RenderTransform);
+        var shadowTransform = Assert.IsType<TranslateTransform>(shadow.RenderTransform);
+        var blurEffect = Assert.IsType<BlurEffect>(shadowBlur.Effect);
+        Assert.Same(host.SoftCache, shadowBlur.CacheMode);
+        Assert.True(CompositorCache(shadowBlur).HasCache);
+        Assert.Equal(1, shadowBlur.Builds);
+        var baselineCache = CompositorCache(shadowBlur);
+
+        // Pure swing (Parked -> OverLeadIn): transforms and blur are reused, shadow stays untouched and cached.
+        deck.Arm = ArmState.OverLeadIn;
+        for (var i = 0; i < 6; i++)
+        {
+            Frames(app, 2);
+            Assert.Same(armTransform, arm.RenderTransform);
+            Assert.Same(shadowTransform, shadow.RenderTransform);
+            Assert.Same(blurEffect, shadowBlur.Effect);
+            Assert.Same(host.SoftCache, shadowBlur.CacheMode);
+            Assert.Equal(KitDeckView.LiftedShadowBlur, blurEffect.Radius);
+            Assert.Equal(KitDeckView.LiftedShadowOpacity, shadow.Opacity);
+            Assert.Same(baselineCache.Layer, CompositorCache(shadowBlur).Layer);
+            Assert.Equal(baselineCache.Version, CompositorCache(shadowBlur).Version);
+        }
+
+        Gui.FinishAnimations(Settled);
+        using var liftedFrame = Snapshots.Capture(app.Window, host);
+
+        // Drop (OverLeadIn -> Lowered): cache clears while Drop animates so it does not thrash, still zero re-allocations.
+        deck.Arm = ArmState.Lowered;
+        Frames(app, 3);
+        Assert.InRange(deck.Drop, 0.01, 0.99);
+        Assert.Same(armTransform, arm.RenderTransform);
+        Assert.Same(shadowTransform, shadow.RenderTransform);
+        Assert.Same(blurEffect, shadowBlur.Effect);
+        Assert.Null(shadowBlur.CacheMode);
+        Assert.False(CompositorCache(shadowBlur).HasCache);
+        Assert.InRange(blurEffect.Radius, KitDeckView.LoweredShadowBlur, KitDeckView.LiftedShadowBlur);
+
+        // Settled lowered: cache returns, silhouette was never rebuilt, and rendered shadow visibly moved.
+        Gui.FinishAnimations(Settled);
+        Assert.Equal(1.0, deck.Drop);
+        Assert.Same(host.SoftCache, shadowBlur.CacheMode);
+        Assert.True(CompositorCache(shadowBlur).HasCache);
+        Assert.Equal(KitDeckView.LoweredShadowBlur, blurEffect.Radius);
+        Assert.Equal(KitDeckView.LoweredShadowOpacity, shadow.Opacity);
+        Assert.Equal((KitDeckView.LoweredShadowOffset.X, KitDeckView.LoweredShadowOffset.Y), (shadowTransform.X, shadowTransform.Y));
+        Assert.Equal(1, shadowBlur.Builds);
+
+        using var loweredFrame = Snapshots.Capture(app.Window, host);
+        Assert.True(ChangedPixels(liftedFrame, loweredFrame) > 0, "lowering the arm must visually update the arm and its shadow");
+
+        // Steady-state 60 FPS playback: spinning the record does not invalidate any .soft deck cache.
+        var softControls = Soft(deck);
+        var restCaches = softControls.Select(c => (Control: c, Cache: CompositorCache(c))).ToArray();
+        Assert.All(restCaches, r => Assert.NotNull(r.Cache.Layer));
+        for (var i = 0; i < 6; i++)
+        {
+            Frames(app, 2);
+            foreach (var (control, expected) in restCaches)
+            {
+                var current = CompositorCache(control);
+                Assert.Same(expected.Layer, current.Layer);
+                Assert.Equal(expected.Version, current.Version);
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task KitDeck_arm_cache_recovers_from_interrupted_drop_and_updates_under_Motion_None()
+    {
+        await using var app = await OpenAsync("walnut");
+        await PlayAsync(app, PlayerState.Paused);
+        app.ViewModel.NowPlaying.Open();
+        Gui.FinishAnimations(Settled);
+        var host = Gui.Find<DeckHost>(app.Window, "Deck");
+        var deck = Assert.IsType<KitDeckView>(host.Deck);
+        var shadow = deck.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "PART_ArmShadow");
+        var shadowBlur = deck.GetVisualDescendants().OfType<SvgShadow>().Single(c => c.Name == "PART_ArmShadowBlur");
+        var shadowTransform = Assert.IsType<TranslateTransform>(shadow.RenderTransform);
+        var blurEffect = Assert.IsType<BlurEffect>(shadowBlur.Effect);
+
+        // Start lowering, interrupt mid-drop, reverse back to lifted: cache must recover once settled.
+        deck.Arm = ArmState.Lowered;
+        Frames(app, 3);
+        Assert.InRange(deck.Drop, 0.01, 0.99);
+        Assert.Null(shadowBlur.CacheMode);
+
+        deck.Arm = ArmState.OverLeadIn;
+        Gui.FinishAnimations(Settled);
+        Assert.Equal(0.0, deck.Drop);
+        Assert.Same(host.SoftCache, shadowBlur.CacheMode);
+        Assert.True(CompositorCache(shadowBlur).HasCache);
+        Assert.Equal(KitDeckView.LiftedShadowBlur, blurEffect.Radius);
+        Assert.Equal((KitDeckView.LiftedShadowOffset.X, KitDeckView.LiftedShadowOffset.Y), (shadowTransform.X, shadowTransform.Y));
+
+        // Motion None: instant jump updates shadow values and rendered pixels without leaving cache cleared.
+        try
+        {
+            app.ViewModel.Settings.SetMotion(MotionMode.None);
+            Gui.Settle();
+            using var liftedFrame = Snapshots.Capture(app.Window, host);
+
+            deck.Arm = ArmState.Lowered;
+            Gui.Settle();
+            Assert.Equal(1.0, deck.Drop);
+            Assert.Same(host.SoftCache, shadowBlur.CacheMode);
+            Assert.True(CompositorCache(shadowBlur).HasCache);
+            Assert.Equal(KitDeckView.LoweredShadowBlur, blurEffect.Radius);
+            using var loweredFrame = Snapshots.Capture(app.Window, host);
+            Assert.True(ChangedPixels(liftedFrame, loweredFrame) > 0, "instant drop under Motion None must update rendered shadow");
+        }
+        finally
+        {
+            app.ViewModel.Settings.SetMotion(MotionMode.Smooth);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ClassicDeck_reuses_arm_and_shadow_transforms_across_swing_and_drop()
+    {
+        await using var app = await OpenAsync("classic");
+        await PlayAsync(app, PlayerState.Stopped);
+        app.ViewModel.NowPlaying.Open();
+        Gui.FinishAnimations(Settled);
+        var deck = Assert.IsType<ClassicDeckView>(Gui.Find<DeckHost>(app.Window, "Deck").Deck);
+        var arm = deck.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "PART_Tonearm");
+        var shadow = deck.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "PART_ArmShadow");
+
+        var armTransform = Assert.IsType<MatrixTransform>(arm.RenderTransform);
+        var shadowTransform = Assert.IsType<TranslateTransform>(shadow.RenderTransform);
+
+        deck.Arm = ArmState.Lowered;
+        for (var i = 0; i < 6; i++)
+        {
+            Frames(app, 2);
+            Assert.Same(armTransform, arm.RenderTransform);
+            Assert.Same(shadowTransform, shadow.RenderTransform);
+        }
+
+        Gui.FinishAnimations(Settled);
+        Assert.Same(armTransform, arm.RenderTransform);
+        Assert.Same(shadowTransform, shadow.RenderTransform);
+    }
+
+    [AvaloniaTheory]
+    [MemberData(nameof(KitDesigns))]
+    public async Task KitDeck_static_effects_are_cached_with_no_live_svg_drop_shadow_and_match_live_while_playing(string design)
+    {
+        await using var app = await OpenAsync(design);
+        await PlayAsync(app, PlayerState.Playing);
+        app.ViewModel.NowPlaying.Open();
+        Gui.FinishAnimations(Settled);
+        var host = Gui.Find<DeckHost>(app.Window, "Deck");
+        var deck = Assert.IsType<KitDeckView>(host.Deck);
+
+        // No SVG in any kit deck carries a live Effect (shadows live on dedicated .soft SvgShadow layers).
+        Assert.All(deck.GetVisualDescendants().OfType<Avalonia.Svg.Svg>(), s => Assert.Null(s.Effect));
+        Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<SvgShadow>().Single(c => c.Name == "PART_ArmShadowBlur").CacheMode);
+
+        if (design == "linear")
+        {
+            Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<SvgShadow>().Single(c => c.Classes.Contains("railsShadow")).CacheMode);
+        }
+        else if (design == "carbon")
+        {
+            Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<Polygon>().Single(c => c.Classes.Contains("weave")).CacheMode);
+            Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(c => c.Classes.Contains("signalGlow")).CacheMode);
+        }
+        else if (design == "acrylic")
+        {
+            Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<Panel>().Single(c => c.Classes.Contains("edgeGlowCache")).CacheMode);
+        }
+
+        using var fromImages = await PlayingDeckImageAsync(design, live: false);
+        using var live = await PlayingDeckImageAsync(design, live: true);
+        AssertSame(fromImages, live, $"deck-cache-playing-{design}", channelTolerance: 16, pixelTolerance: 0.001);
+
+        static async Task<SKBitmap> PlayingDeckImageAsync(string design, bool live)
+        {
+            await using var harness = await OpenAsync(design, live, AppTheme.Dark);
+            await PlayAsync(harness, PlayerState.Playing);
+            harness.ViewModel.NowPlaying.Open();
+            Gui.FinishAnimations(Settled);
+            return Snapshots.Capture(harness.Window, Gui.Find<DeckHost>(harness.Window, "Deck"));
+        }
+    }
+
+    [AvaloniaTheory]
+    [Trait("Category", "Unhappy")]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("avares://MusicSpin/Assets/Decks/does-not-exist.svg")]
+    public void SvgShadow_handles_missing_or_invalid_paths_without_throwing(string? path)
+    {
+        var shadow = new SvgShadow { Width = 200, Height = 200, Path = path };
+        var window = new Window { Width = 240, Height = 240, Content = shadow };
+        window.Show();
+        try
+        {
+            Gui.Settle();
+            using var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            Assert.Equal(0, shadow.Builds);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static int ChangedPixels(SKBitmap a, SKBitmap b)
+    {
+        Assert.Equal((a.Width, a.Height), (b.Width, b.Height));
+        var changed = 0;
+        for (var y = 0; y < a.Height; y++)
+        {
+            for (var x = 0; x < a.Width; x++)
+            {
+                var p = a.GetPixel(x, y);
+                var q = b.GetPixel(x, y);
+                if (Math.Abs(p.Red - q.Red) > 8 || Math.Abs(p.Green - q.Green) > 8 || Math.Abs(p.Blue - q.Blue) > 8)
+                {
+                    changed++;
+                }
+            }
+        }
+
+        return changed;
+    }
 }

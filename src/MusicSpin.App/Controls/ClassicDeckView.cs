@@ -43,6 +43,8 @@ public sealed class ClassicDeckView : DeckView
     /// <summary>The lit LED's glow (mockup: box-shadow 0 0 10px var(--accent)).</summary>
     public static readonly StyledProperty<double> LedGlowProperty = AvaloniaProperty.Register<ClassicDeckView, double>(nameof(LedGlow));
 
+    private readonly MatrixTransform _armTransform = new();
+    private readonly TranslateTransform _shadowTransform = new();
     private Control? _tonearm;
     private Control? _shadow;
     private Shape? _led;
@@ -81,6 +83,8 @@ public sealed class ClassicDeckView : DeckView
         _tonearm = e.NameScope.Find<Control>("PART_Tonearm");
         _shadow = e.NameScope.Find<Control>("PART_ArmShadow");
         _led = e.NameScope.Find<Shape>("PART_Led");
+        _tonearm?.RenderTransform = _armTransform;
+        _shadow?.RenderTransform = _shadowTransform;
         Place();
         Light();
     }
@@ -124,11 +128,11 @@ public sealed class ClassicDeckView : DeckView
     {
         var angle = ParkedAngle + (Swing * (LeadInAngle - ParkedAngle));
         var scale = LiftedScale + (Drop * (1 - LiftedScale));
-        _tonearm?.RenderTransform = new MatrixTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateRotation(angle * Math.PI / 180));
+        _armTransform.Matrix = Matrix.CreateScale(scale, scale) * Matrix.CreateRotation(angle * Math.PI / 180);
         if (_shadow is not null)
         {
             var offset = LiftedShadow + ((LoweredShadow - LiftedShadow) * Drop);
-            _shadow.RenderTransform = new TranslateTransform(offset.X, offset.Y);
+            (_shadowTransform.X, _shadowTransform.Y) = (offset.X, offset.Y);
             _shadow.Opacity = LiftedShadowOpacity + (Drop * (LoweredShadowOpacity - LiftedShadowOpacity));
         }
     }
