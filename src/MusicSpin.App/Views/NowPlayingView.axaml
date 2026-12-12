@@ -54,6 +54,7 @@
                                Design="{Binding Settings.Design}"
                                Label="{Binding NowPlaying.Cover}"
                                Angle="{Binding SpinClock.Angle}"
+                               SpinRpm="{Binding SpinClock.CurrentRpm}"
                                Arm="{Binding NowPlaying.Arm}"
                                IsSpinning="{Binding NowPlaying.IsSpinning}"
                                IsEmpty="{Binding NowPlaying.IsEmpty}"

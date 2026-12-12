@@ -28,9 +28,10 @@ public sealed class SpinClockTests : IDisposable
     }
 
     [Theory]
+    [InlineData(16.667, 100)]
     [InlineData(33.333, 200)]
     [InlineData(45, 270)]
-    [InlineData(16.667, 100)]
+    [InlineData(78, 468)]
     public void At_full_speed_one_second_turns_the_disc_by_the_rpm(double rpm, double degrees)
     {
         _clock.Rpm = rpm;
@@ -39,73 +40,61 @@ public sealed class SpinClockTests : IDisposable
 
         Assert.Equal(degrees, Turned(TimeSpan.FromSeconds(1)), 1);
         Assert.Equal(rpm * 6, _clock.Velocity, 2);
+        Assert.Equal(rpm, _clock.CurrentRpm, 2);
     }
 
     [Fact]
-    public void It_starts_at_16_rpm_and_the_true_speed()
+    public void It_starts_at_33_rpm()
     {
-        Assert.Equal((16.667, 1.0), (_clock.Rpm, _clock.Scale));
-    }
-
-    [Theory]
-    [InlineData(33.333, 0.5, 100)]
-    [InlineData(45, 0.1, 27)]
-    [InlineData(16.667, 0.4, 40)]
-    public void The_scale_slows_how_fast_the_disc_turns_but_not_the_rpm(double rpm, double scale, double degrees)
-    {
-        _clock.Rpm = rpm;
-        _clock.Scale = scale;
-        _clock.IsSpinning = true;
-        _clock.Advance(TimeSpan.FromSeconds(20));
-
-        Assert.Equal(degrees, Turned(TimeSpan.FromSeconds(1)), 1);
-        Assert.Equal(rpm, _clock.Rpm);
+        Assert.Equal(33.333, _clock.Rpm);
+        Assert.Equal(0, _clock.CurrentRpm);
     }
 
     [Fact]
-    public void A_scale_change_while_spinning_ramps_to_the_new_speed_instead_of_jumping()
+    public void A_speed_change_while_spinning_ramps_to_the_new_speed_instead_of_jumping()
     {
-        _clock.Rpm = 33.333;
+        _clock.Rpm = 45;
         _clock.IsSpinning = true;
         _clock.Advance(TimeSpan.FromSeconds(20));
 
-        _clock.Scale = 0.5;
+        _clock.Rpm = 20;
         _clock.Advance(TimeSpan.FromSeconds(0.25));
-        Assert.InRange(_clock.Velocity, 101, 199); // on its way down from 200°/s
+        Assert.InRange(_clock.Velocity, 121, 269); // on its way down from 270°/s
+        Assert.InRange(_clock.CurrentRpm, 20.2, 44.8);
 
         _clock.Advance(TimeSpan.FromSeconds(20));
-        Assert.Equal(100, _clock.Velocity, 1);
+        Assert.Equal(120, _clock.Velocity, 1);
+        Assert.Equal(20, _clock.CurrentRpm, 1);
     }
 
     [Theory]
     [Trait("Category", "Unhappy")]
-    [InlineData(-1, 0.1)]
-    [InlineData(0, 0.1)]
-    [InlineData(0.05, 0.1)]
-    [InlineData(5, 1)]
-    [InlineData(double.NaN, 0.6)]
-    [InlineData(double.PositiveInfinity, 0.6)]
-    [InlineData(double.NegativeInfinity, 0.6)]
-    public void A_scale_out_of_range_is_brought_into_range_so_the_disc_never_stops_or_turns_backwards(double asked, double kept)
+    [InlineData(-10, 1)]
+    [InlineData(0, 1)]
+    [InlineData(0.5, 1)]
+    [InlineData(500, 78)]
+    [InlineData(double.NaN, 33.333)]
+    [InlineData(double.PositiveInfinity, 33.333)]
+    [InlineData(double.NegativeInfinity, 33.333)]
+    public void An_rpm_out_of_range_is_brought_into_range_so_the_disc_never_stops_or_turns_backwards(double asked, double kept)
     {
-        _clock.Scale = 0.6;
         _clock.Rpm = 33.333;
         _clock.IsSpinning = true;
 
-        _clock.Scale = asked;
+        _clock.Rpm = asked;
         _clock.Advance(TimeSpan.FromSeconds(20));
 
-        Assert.Equal(kept, _clock.Scale);
-        Assert.Equal(200 * kept, Turned(TimeSpan.FromSeconds(1)), 1);
+        Assert.Equal(kept, _clock.Rpm);
+        Assert.Equal(kept * 6, Turned(TimeSpan.FromSeconds(1)), 1);
     }
 
     [Fact]
-    public void A_scale_change_while_paused_leaves_the_disc_still()
+    public void A_speed_change_while_paused_leaves_the_disc_still()
     {
-        _clock.Scale = 0.3;
+        _clock.Rpm = 45;
         _clock.Advance(TimeSpan.FromSeconds(1));
 
-        Assert.Equal((0.0, 0.0), (_clock.Angle, _clock.Velocity));
+        Assert.Equal((0.0, 0.0, 0.0), (_clock.Angle, _clock.Velocity, _clock.CurrentRpm));
         Assert.False(_clock.IsRunning);
     }
 
@@ -326,6 +315,48 @@ public sealed class SpinClockTests : IDisposable
 
         Assert.Equal(0, _clock.Velocity);
         Assert.False(_clock.IsRunning);
+    }
+
+    [Fact]
+    public void When_the_dispatcher_supports_vsync_frame_sync_it_drives_frames_through_RequestFrame_and_stops_when_idle()
+    {
+        var frameUi = new FrameSyncDispatcher();
+        using var clock = new SpinClock(_time, frameUi) { MotionMultiplier = 0 };
+
+        clock.IsSpinning = true;
+        Assert.True(clock.IsRunning);
+        Assert.Equal(1, frameUi.PendingFrames);
+
+        _time.Advance(TimeSpan.FromMilliseconds(8)); // 125 Hz VSync step
+        frameUi.RunOneFrame();
+        Assert.True(clock.Angle > 0);
+        Assert.Equal(1, frameUi.PendingFrames);
+
+        clock.IsSpinning = false;
+        _time.Advance(TimeSpan.FromMilliseconds(8));
+        frameUi.RunOneFrame();
+        Assert.Equal(0, clock.Velocity);
+        Assert.False(clock.IsRunning);
+        Assert.Equal(0, frameUi.PendingFrames);
+    }
+
+    private sealed class FrameSyncDispatcher : IUiDispatcher
+    {
+        private readonly Queue<Action> _frames = new();
+
+        public bool SupportsFrameSync => true;
+
+        public int PendingFrames => _frames.Count;
+
+        public void Post(Action action) => action();
+
+        public void RequestFrame(Action callback) => _frames.Enqueue(callback);
+
+        public void RunOneFrame()
+        {
+            Assert.True(_frames.TryDequeue(out var frame), "expected a scheduled animation frame");
+            frame();
+        }
     }
 
     public void Dispose() => _clock.Dispose();

@@ -307,12 +307,12 @@ public sealed class RenderCostTests
         await Gui.UntilAsync(() => app.ViewModel.NowPlaying.BackdropCover is not null, "the background");
 
         var covers2 = SampleLibrary.Covers(accents: true);
-        var large = covers2.SizeGates[(SampleLibrary.AlbumId(Album), CoverSize.Large)] = new TaskCompletionSource<Bitmap?>();
+        var labelGate = covers2.SizeGates[(SampleLibrary.AlbumId(Album), CoverSize.Medium)] = new TaskCompletionSource<Bitmap?>();
         await using var app2 = await OpenAsync(covers: covers2);
         await PlayAsync(app2);
-        await Gui.UntilAsync(() => app2.ViewModel.NowPlaying.BackdropCover is not null, "the background, while the large cover waits");
+        await Gui.UntilAsync(() => app2.ViewModel.NowPlaying.BackdropCover is not null, "the background, while the label cover waits");
         Assert.Null(app2.ViewModel.NowPlaying.Cover);
-        large.SetResult(TestImages.Bitmap(TestImages.Cover(64)));
+        labelGate.SetResult(TestImages.Bitmap(TestImages.Cover(64)));
         await Gui.UntilAsync(() => app2.ViewModel.NowPlaying.Cover is not null, "the label");
     }
 

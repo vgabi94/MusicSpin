@@ -53,6 +53,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             {
                 SpinClock.IsSpinning = NowPlaying.IsSpinning;
             }
+            else if (e.PropertyName == nameof(NowPlayingViewModel.Cover) && NowPlaying.Cover is { } cover)
+            {
+                _ = RotationalBlur.WarmAsync(cover, SpinClock.Rpm);
+            }
         };
         QueueDrawer = new QueueDrawerViewModel(Player, Radio, services.Library, services.Covers, Notices, services.Time, services.Ui);
         QueueDrawer.PlaylistSaved += (_, playlist) => _ = Notices.GuardAsync(async () =>

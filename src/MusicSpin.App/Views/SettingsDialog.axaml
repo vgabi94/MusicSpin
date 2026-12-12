@@ -45,40 +45,36 @@
             </ScrollViewer>
         </DataTemplate>
 
-        <!-- Turntable: the record speed, the visual spin, the vinyl transition and the deck's design. -->
+        <!-- Turntable: the record speed (slider + vinyl presets), the vinyl transition and the deck's design. -->
         <DataTemplate DataType="vm:TurntablePage">
             <ScrollViewer Classes="settingsPage">
                 <StackPanel>
-                    <Border Classes="settingRow">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="Speed" />
+                    <Border Classes="settingRow tall">
+                        <StackPanel Classes="speedRow">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Speed" />
+                                <StackPanel Grid.Column="1" Classes="range wide">
+                                    <controls:ScrubBar Name="SpeedBar"
+                                                       Classes="setting"
+                                                       Minimum="{x:Static vm:SettingsViewModel.MinRecordSpeed}"
+                                                       Maximum="{x:Static vm:SettingsViewModel.MaxRecordSpeed}"
+                                                       StepsToMultiples="True"
+                                                       Value="{Binding Settings.RecordSpeed, Mode=OneWay}"
+                                                       CommitCommand="{Binding Settings.SetRecordSpeedCommand}"
+                                                       Scrub="{Binding Settings.SpeedScrub}"
+                                                       ValueText="{Binding Settings.RecordSpeedText}"
+                                                       AutomationProperties.Name="Record speed" />
+                                    <TextBlock Name="SpeedText" Text="{Binding Settings.RecordSpeedText}" />
+                                </StackPanel>
+                            </Grid>
                             <ListBox Name="SpeedChoice"
-                                     Grid.Column="1"
+                                     Classes="speedPresets"
+                                     HorizontalAlignment="Right"
                                      Theme="{StaticResource Segmented}"
                                      ItemsSource="{Binding Settings.Speeds}"
                                      SelectedItem="{Binding Settings.SpeedChoice}"
-                                     AutomationProperties.Name="Record speed" />
-                        </Grid>
-                    </Border>
-                    <Border Classes="settingRow next">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel>
-                                <TextBlock Text="Visual spin" />
-                                <TextBlock Classes="settingNote" Text="{x:Static vm:SettingsViewModel.SpinScaleNote}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Classes="range wide">
-                                <controls:ScrubBar Name="SpinScaleBar"
-                                                   Classes="setting"
-                                                   Minimum="{x:Static vm:SettingsViewModel.MinSpinScale}"
-                                                   Maximum="{x:Static vm:SettingsViewModel.MaxSpinScale}"
-                                                   Value="{Binding Settings.SpinScale, Mode=OneWay}"
-                                                   CommitCommand="{Binding Settings.SetSpinScaleCommand}"
-                                                   Scrub="{Binding Settings.SpinScaleScrub}"
-                                                   ValueText="{Binding Settings.SpinScaleText}"
-                                                   AutomationProperties.Name="Visual spin" />
-                                <TextBlock Name="SpinScaleText" Text="{Binding Settings.SpinScaleText}" />
-                            </StackPanel>
-                        </Grid>
+                                     AutomationProperties.Name="Record speed presets" />
+                        </StackPanel>
                     </Border>
                     <Border Classes="settingRow next">
                         <Grid ColumnDefinitions="*,Auto">

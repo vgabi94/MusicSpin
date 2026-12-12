@@ -26,6 +26,8 @@ public sealed class DeckHost : Control
 
     public static readonly StyledProperty<double> AngleProperty = DeckView.AngleProperty.AddOwner<DeckHost>();
 
+    public static readonly StyledProperty<double> SpinRpmProperty = DeckView.SpinRpmProperty.AddOwner<DeckHost>();
+
     public static readonly StyledProperty<ArmState> ArmProperty = DeckView.ArmProperty.AddOwner<DeckHost>();
 
     public static readonly StyledProperty<bool> IsSpinningProperty = DeckView.IsSpinningProperty.AddOwner<DeckHost>();
@@ -40,9 +42,13 @@ public sealed class DeckHost : Control
 
     public static readonly StyledProperty<Border?> BackdropVeilProperty = DeckView.BackdropVeilProperty.AddOwner<DeckHost>();
 
-    public static readonly StyledProperty<double> HeightShareProperty = AvaloniaProperty.Register<DeckHost, double>(nameof(HeightShare), 0.46);
+    public const double DefaultHeightShare = 0.46;
 
-    public static readonly StyledProperty<double> WidthShareProperty = AvaloniaProperty.Register<DeckHost, double>(nameof(WidthShare), 0.34);
+    public const double DefaultWidthShare = 0.34;
+
+    public static readonly StyledProperty<double> HeightShareProperty = AvaloniaProperty.Register<DeckHost, double>(nameof(HeightShare), DefaultHeightShare);
+
+    public static readonly StyledProperty<double> WidthShareProperty = AvaloniaProperty.Register<DeckHost, double>(nameof(WidthShare), DefaultWidthShare);
 
     public static readonly DirectProperty<DeckHost, DeckView?> DeckProperty =
         AvaloniaProperty.RegisterDirect<DeckHost, DeckView?>(nameof(Deck), h => h.Deck);
@@ -86,6 +92,12 @@ public sealed class DeckHost : Control
     {
         get => GetValue(AngleProperty);
         set => SetValue(AngleProperty, value);
+    }
+
+    public double SpinRpm
+    {
+        get => GetValue(SpinRpmProperty);
+        set => SetValue(SpinRpmProperty, value);
     }
 
     public ArmState Arm
@@ -225,6 +237,7 @@ public sealed class DeckHost : Control
             deck.DataContext = Design;
             deck.Bind(DeckView.LabelProperty, this.GetObservable(LabelProperty));
             deck.Bind(DeckView.AngleProperty, this.GetObservable(AngleProperty));
+            deck.Bind(DeckView.SpinRpmProperty, this.GetObservable(SpinRpmProperty));
             deck.Bind(DeckView.ArmProperty, this.GetObservable(ArmProperty));
             deck.Bind(DeckView.IsSpinningProperty, this.GetObservable(IsSpinningProperty));
             deck.Bind(DeckView.IsEmptyProperty, this.GetObservable(IsEmptyProperty));
@@ -239,6 +252,13 @@ public sealed class DeckHost : Control
         Scale(); // its drawing's units, now its theme has said
     }
 
+    /// <summary>The screen pixels across the platter for a window of <paramref name="windowSize"/> at <paramref name="scaling"/>.</summary>
+    public static int PlatterPixels(Size windowSize, double scaling, double heightShare = DefaultHeightShare, double widthShare = DefaultWidthShare)
+    {
+        var size = Math.Min(windowSize.Height * heightShare, windowSize.Width * widthShare);
+        return size > 0 && scaling > 0 ? (int)Math.Ceiling(size * scaling) : 0;
+    }
+
     private void Scale()
     {
         if (_topLevel is not { } top)
@@ -249,7 +269,7 @@ public sealed class DeckHost : Control
         var size = Math.Min(top.ClientSize.Height * HeightShare, top.ClientSize.Width * WidthShare);
         var scale = size / DeckView.BaseSize;
         _scaler.LayoutTransform = new ScaleTransform(scale, scale);
-        CoverPixels = (int)Math.Ceiling(size * top.RenderScaling);
+        CoverPixels = PlatterPixels(top.ClientSize, top.RenderScaling, HeightShare, WidthShare);
 
         var pixels = scale * (Deck?.UnitScale ?? 1);
         var at = Math.Max(1, Math.Ceiling((pixels / SoftCacheStep) - SoftCacheSlack)) * SoftCacheStep;

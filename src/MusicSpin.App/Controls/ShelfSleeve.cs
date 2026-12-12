@@ -105,6 +105,10 @@ public sealed class ShelfSleeve : Button
 
     public static readonly StyledProperty<double> DiscAngleProperty = AvaloniaProperty.Register<ShelfSleeve, double>(nameof(DiscAngle));
 
+    public static readonly StyledProperty<double> DiscSpinRpmProperty = AvaloniaProperty.Register<ShelfSleeve, double>(nameof(DiscSpinRpm));
+
+    public static readonly StyledProperty<double> DiscTargetRpmProperty = AvaloniaProperty.Register<ShelfSleeve, double>(nameof(DiscTargetRpm));
+
     /// <summary>The album's colour, for the spine; null: <see cref="SpineFallback"/>.</summary>
     public static readonly StyledProperty<Color?> SpineColorProperty = AvaloniaProperty.Register<ShelfSleeve, Color?>(nameof(SpineColor));
 
@@ -223,6 +227,18 @@ public sealed class ShelfSleeve : Button
     {
         get => GetValue(DiscAngleProperty);
         set => SetValue(DiscAngleProperty, value);
+    }
+
+    public double DiscSpinRpm
+    {
+        get => GetValue(DiscSpinRpmProperty);
+        set => SetValue(DiscSpinRpmProperty, value);
+    }
+
+    public double DiscTargetRpm
+    {
+        get => GetValue(DiscTargetRpmProperty);
+        set => SetValue(DiscTargetRpmProperty, value);
     }
 
     public Color? SpineColor

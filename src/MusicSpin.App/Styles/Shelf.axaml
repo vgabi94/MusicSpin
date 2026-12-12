@@ -45,7 +45,9 @@
                                             Width="{StaticResource ShelfRecordSize}"
                                             Height="{StaticResource ShelfRecordSize}"
                                             Label="{TemplateBinding Source}"
-                                            Angle="{TemplateBinding DiscAngle}" />
+                                            Angle="{TemplateBinding DiscAngle}"
+                                            SpinRpm="{TemplateBinding DiscSpinRpm}"
+                                            TargetRpm="{TemplateBinding DiscTargetRpm}" />
                         <controls:CoverView Name="PART_Sleeve"
                                             HorizontalAlignment="Left"
                                             VerticalAlignment="Top"

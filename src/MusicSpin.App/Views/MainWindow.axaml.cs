@@ -17,6 +17,7 @@ public partial class MainWindow : Window, IScenePlaces
     private readonly SceneView _scene = new();
     private bool _shutDown;
     private Control? _hiddenSource;
+    private IDisposable? _platterPixels;
     private readonly LibraryDrag _drag;
 
     /// <summary>Where the menu opens: under the last button clicked, or at the pointer for a right-click (a <see cref="Point"/>).</summary>
@@ -110,6 +111,7 @@ public partial class MainWindow : Window, IScenePlaces
         _viewModel?.AppMenu.QuitRequested += OnQuitRequested;
         _viewModel?.Scene.Places = this;
         _scene.DataContext = _viewModel;
+        ReportPlatterPixels();
     }
 
     /// <summary>Ctrl+F or View › Search: the search box takes the focus, with what it holds selected to type over.</summary>
@@ -144,6 +146,29 @@ public partial class MainWindow : Window, IScenePlaces
             overlay.Children.Add(_scene);
             overlay.GetObservable(BoundsProperty).Subscribe(new AnonymousObserver<Rect>(b => (_scene.Width, _scene.Height) = (b.Width, b.Height)));
             _drag.Attach(overlay);
+        }
+
+        _platterPixels?.Dispose();
+        _platterPixels = this.GetObservable(ClientSizeProperty).Subscribe(new AnonymousObserver<Size>(_ => ReportPlatterPixels()));
+        ScalingChanged += OnWindowScalingChanged;
+        ReportPlatterPixels();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        _platterPixels?.Dispose();
+        _platterPixels = null;
+        ScalingChanged -= OnWindowScalingChanged;
+    }
+
+    private void OnWindowScalingChanged(object? sender, EventArgs e) => ReportPlatterPixels();
+
+    private void ReportPlatterPixels()
+    {
+        if (_viewModel is { } viewModel && DeckHost.PlatterPixels(ClientSize, RenderScaling) is > 0 and var pixels)
+        {
+            viewModel.NowPlaying.CoverPixels = pixels;
         }
     }
 

@@ -165,6 +165,13 @@ public sealed class CoverService : ICoverService
     public static int Width(CoverSize size, int pixels) =>
         pixels <= 0 ? size.Pixels() : Math.Min(size.Pixels(), (int)Math.Ceiling(pixels / (double)PixelStep) * PixelStep);
 
+    /// <summary>
+    /// The smallest on-disk cache size (<see cref="CoverSize.Medium"/> or <see cref="CoverSize.Large"/>) that holds at
+    /// least <paramref name="pixels"/> without upscaling. Keeps <see cref="CoverSize.Small"/> separate for backdrops and rows.
+    /// </summary>
+    public static CoverSize SizeForDeck(int pixels) =>
+        pixels > 0 && pixels <= CoverSize.Medium.Pixels() ? CoverSize.Medium : CoverSize.Large;
+
     public Task<CoverLease?> CoverAsync(string albumId, CoverSize size, int pixels = 0)
     {
         ArgumentException.ThrowIfNullOrEmpty(albumId);

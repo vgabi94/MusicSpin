@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using SkiaSharp;
 
 namespace MusicSpin.App.Theming;
@@ -34,38 +37,65 @@ public sealed class BlurredCover : IValueConverter
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
 
-    /// <summary>The middle square of <paramref name="cover"/>, <paramref name="pixels"/> across, blurred by <paramref name="blur"/>.</summary>
+    /// <summary>
+    /// The middle square of <paramref name="cover"/>, <paramref name="pixels"/> across, blurred by <paramref name="blur"/>.
+    /// Draws directly through a <see cref="RenderTargetBitmap"/> and <see cref="WriteableBitmap"/> with zero PNG round-trips.
+    /// </summary>
     public static Bitmap? Make(Bitmap cover, int pixels, double blur)
     {
         ArgumentNullException.ThrowIfNull(cover);
-        using var png = new MemoryStream();
-        cover.Save(png, new PngBitmapEncoderOptions());
-        png.Position = 0;
-        using var source = SKBitmap.Decode(png);
-        if (source is null)
+        var size = cover.Size;
+        if (pixels <= 0 || size.Width <= 0 || size.Height <= 0)
         {
             return null;
         }
 
-        var side = Math.Min(source.Width, source.Height);
-        var crop = SKRectI.Create((source.Width - side) / 2, (source.Height - side) / 2, side, side);
-        using var square = new SKBitmap();
-        if (!source.ExtractSubset(square, crop))
+        var pixelSize = new PixelSize(pixels, pixels);
+        var stride = pixels * 4;
+        var raw = new byte[stride * pixels];
+        PixelFormat format;
+        AlphaFormat alpha;
+        using (var rtb = new RenderTargetBitmap(pixelSize))
         {
+            format = rtb.Format ?? PixelFormat.Bgra8888;
+            alpha = rtb.AlphaFormat ?? AlphaFormat.Premul;
+            using (var drawing = rtb.CreateDrawingContext())
+            {
+                var side = Math.Min(size.Width, size.Height);
+                var crop = new Rect((size.Width - side) / 2, (size.Height - side) / 2, side, side);
+                drawing.DrawImage(cover, crop, new Rect(0, 0, pixels, pixels));
+            }
+
+            var handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
+            try
+            {
+                rtb.CopyPixels(new PixelRect(pixelSize), handle.AddrOfPinnedObject(), raw.Length, stride);
+            }
+            finally
+            {
+                handle.Free();
+            }
+        }
+
+        var colorType = format == PixelFormat.Rgba8888 ? SKColorType.Rgba8888 : SKColorType.Bgra8888;
+        var alphaType = alpha == AlphaFormat.Unpremul ? SKAlphaType.Unpremul : SKAlphaType.Premul;
+        var info = new SKImageInfo(pixels, pixels, colorType, alphaType);
+        using var small = new SKBitmap(info);
+        Marshal.Copy(raw, 0, small.GetPixels(), raw.Length);
+
+        var output = new WriteableBitmap(pixelSize, new Vector(96, 96), format, alpha);
+        using var fb = output.Lock();
+        using var surface = SKSurface.Create(info, fb.Address, fb.RowBytes);
+        if (surface is null)
+        {
+            output.Dispose();
             return null;
         }
 
-        var info = new SKImageInfo(pixels, pixels, SKColorType.Rgba8888, SKAlphaType.Premul);
-        using var small = square.Resize(info, new SKSamplingOptions(SKCubicResampler.Mitchell));
-        using var surface = SKSurface.Create(info);
-        using (var paint = new SKPaint { ImageFilter = SKImageFilter.CreateBlur((float)blur, (float)blur, SKShaderTileMode.Clamp) })
-        {
-            surface.Canvas.DrawBitmap(small, 0, 0, paint);
-        }
-
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        using var stream = data.AsStream();
-        return new Bitmap(stream);
+        surface.Canvas.Clear(SKColors.Transparent);
+        using var paint = new SKPaint { ImageFilter = SKImageFilter.CreateBlur((float)blur, (float)blur, SKShaderTileMode.Clamp) };
+        surface.Canvas.DrawBitmap(small, 0, 0, paint);
+        surface.Canvas.Flush();
+        return output;
     }
 }

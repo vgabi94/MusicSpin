@@ -8,7 +8,7 @@ namespace MusicSpin.App.Services;
 
 /// <summary>
 /// One clock for every visible disc of the playing album (mockup: <c>tick</c> in app.js). It spins up and down like a
-/// real platter: the speed moves toward the target (<see cref="Rpm"/> times <see cref="Scale"/>) by
+/// real platter: the speed moves toward the target (<see cref="Rpm"/>) by
 /// <see cref="SpinUpRate"/> (or <see cref="SpinDownRate"/>) of the difference per second, divided by the Motion
 /// multiplier. The spin shows that music is playing, so it runs in every
 /// Motion mode; None (multiplier 0) only skips the ramp. While the window is hidden (<see cref="IsShown"/>) its timer
@@ -26,6 +26,8 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
     private readonly TimeProvider _time;
     private readonly IUiDispatcher _ui;
     private ITimer? _timer;
+    private bool _running;
+    private bool _framePending;
     private long _last;
 #if PERF_MARKERS
     private PerfSpan _spinSpan;
@@ -49,25 +51,20 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     /// <summary>Degrees per second now.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CurrentRpm))]
     public partial double Velocity { get; private set; }
 
-    /// <summary>16.667, 33.333 or 45 (Settings › Turntable › Speed).</summary>
-    [ObservableProperty]
-    public partial double Rpm { get; set; } = AppSettings.DefaultRecordSpeedRpm;
+    /// <summary>The platter's live speed in rpm (ramps smoothly toward <see cref="Rpm"/> and down to 0).</summary>
+    public double CurrentRpm => Velocity / 6;
 
-    /// <summary>The slowest <see cref="Scale"/>: a tenth of the speed.</summary>
-    public const double MinScale = 0.1;
-
-    /// <summary>
-    /// How fast the disc looks, as a share of <see cref="Rpm"/> (Settings › Turntable › Visual spin): 0.1..1, 1 is the true
-    /// speed. A change ramps like a speed change. Values outside are brought into range, and NaN or infinity keeps the
-    /// scale it had, so a caller can never stop the disc or turn it backwards.
-    /// </summary>
-    public double Scale
+    /// <summary>Target speed in rpm, 1..78 (Settings › Turntable › Speed). Non-finite values are ignored.</summary>
+    public double Rpm
     {
         get;
-        set => SetProperty(ref field, double.IsFinite(value) ? Math.Clamp(value, MinScale, 1) : field);
-    } = 1;
+        set => SetProperty(ref field, double.IsFinite(value)
+            ? Math.Clamp(value, AppSettings.MinRecordSpeedRpm, AppSettings.MaxRecordSpeedRpm)
+            : field);
+    } = AppSettings.DefaultRecordSpeedRpm;
 
     /// <summary>The Motion multiplier (1, 0.5 or 0).</summary>
     [ObservableProperty]
@@ -81,13 +78,13 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsShown { get; set; } = true;
 
-    /// <summary>Whether the clock's timer is running (spinning, or spinning down, while the window shows).</summary>
-    public bool IsRunning => _timer is not null;
+    /// <summary>Whether the clock's frame loop is running (spinning, or spinning down, while the window shows).</summary>
+    public bool IsRunning => _running;
 
     /// <summary>Moves the clock forward by <paramref name="elapsed"/> (in steps of at most one frame).</summary>
     public void Advance(TimeSpan elapsed)
     {
-        var target = IsSpinning ? Rpm * 6 * Scale : 0; // degrees per second
+        var target = IsSpinning ? Rpm * 6 : 0; // degrees per second
         var (angle, velocity) = (Angle, Velocity);
         var left = Math.Max(0, elapsed.TotalSeconds);
         var frame = FrameInterval.TotalSeconds;
@@ -131,7 +128,7 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     partial void OnIsSpinningChanged(bool value)
     {
-        if (value && _timer is null && !_owed)
+        if (value && !_running && !_owed)
         {
             _last = _time.GetTimestamp();
             if (IsShown)
@@ -149,7 +146,7 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
     {
         if (!value)
         {
-            _owed = _timer is not null;
+            _owed = _running;
             Stop();
         }
         else if (_owed)
@@ -165,7 +162,15 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     private void Start()
     {
-        _timer = _time.CreateTimer(_ => _ui.Post(OnTimer), null, FrameInterval, FrameInterval);
+        _running = true;
+        if (_ui.SupportsFrameSync)
+        {
+            ScheduleFrame();
+        }
+        else
+        {
+            _timer = _time.CreateTimer(_ => _ui.Post(OnTimer), null, FrameInterval, FrameInterval);
+        }
 #if PERF_MARKERS
         _spinSpan = Perf.Begin(Perf.SpinSession);
         _spinSpanOpen = true;
@@ -173,9 +178,33 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsRunning));
     }
 
+    private void ScheduleFrame()
+    {
+        if (_running && !_framePending)
+        {
+            _framePending = true;
+            _ui.RequestFrame(OnAnimationFrame);
+        }
+    }
+
+    private void OnAnimationFrame()
+    {
+        _framePending = false;
+        if (!_running)
+        {
+            return;
+        }
+
+        Tick();
+        if (_running)
+        {
+            ScheduleFrame();
+        }
+    }
+
     private void OnTimer()
     {
-        if (_timer is not null)
+        if (_running && _timer is not null)
         {
             Tick();
         }
@@ -191,12 +220,13 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     private void Stop()
     {
-        if (_timer is null)
+        if (!_running)
         {
             return;
         }
 
-        _timer.Dispose();
+        _running = false;
+        _timer?.Dispose();
         _timer = null;
 #if PERF_MARKERS
         if (_spinSpanOpen)

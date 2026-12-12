@@ -34,6 +34,12 @@ public static class SceneTimeline
     /// <summary>When Now Playing starts fading in, into the flight.</summary>
     public const double OpenAt = 220;
 
+    /// <summary>
+    /// When the source sleeve on the albums page becomes visible again: right after Now Playing's 800 ms fade completes
+    /// (OpenAt + 800 = 1020 ms) so unhiding it never invalidates ContentArea's underMotion cache mid-fade.
+    /// </summary>
+    public const double UnhideSourceAt = 1040;
+
     /// <summary>The pause after the sleeve lands.</summary>
     public const double SettleMs = 120;
 

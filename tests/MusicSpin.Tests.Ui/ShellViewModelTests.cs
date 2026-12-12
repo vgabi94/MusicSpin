@@ -219,11 +219,11 @@ public sealed class ShellViewModelTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task An_unknown_record_speed_falls_back_to_16()
+    public async Task An_out_of_range_record_speed_is_clamped_to_the_vinyl_range()
     {
-        var vm = await CreateAsync(new AppSettings { RecordSpeedRpm = 78 });
+        var vm = await CreateAsync(new AppSettings { RecordSpeedRpm = 200 });
 
-        Assert.Equal((16.667, 16.667), (vm.Settings.RecordSpeed, vm.SpinClock.Rpm));
+        Assert.Equal((78.0, 78.0), (vm.Settings.RecordSpeed, vm.SpinClock.Rpm));
     }
 
     [Fact]
