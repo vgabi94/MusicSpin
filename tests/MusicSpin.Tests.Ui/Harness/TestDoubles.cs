@@ -457,6 +457,9 @@ internal sealed class StubCovers(Func<string, Bitmap?>? cover = null, Func<strin
     /// <summary>The leases not let go yet: whose cover, at which size.</summary>
     public ConcurrentDictionary<CoverLease, (string AlbumId, CoverSize Size)> Leases { get; } = new();
 
+    /// <summary>The requested pixel width of each active lease.</summary>
+    public ConcurrentDictionary<CoverLease, int> LeasePixels { get; } = new();
+
     /// <summary>An album's covers wait for its gate (a cover service waiting out a busy library).</summary>
     public ConcurrentDictionary<string, TaskCompletionSource<Bitmap?>> Gates { get; } = new(StringComparer.Ordinal);
 
@@ -477,13 +480,13 @@ internal sealed class StubCovers(Func<string, Bitmap?>? cover = null, Func<strin
 
         if (SizeGates.TryGetValue((albumId, size), out var sizeGate))
         {
-            return LeaseAsync(albumId, size, sizeGate.Task);
+            return LeaseAsync(albumId, size, pixels, sizeGate.Task);
         }
 
-        return LeaseAsync(albumId, size, Gates.TryGetValue(albumId, out var gate) ? gate.Task : Task.FromResult(cover?.Invoke(albumId)));
+        return LeaseAsync(albumId, size, pixels, Gates.TryGetValue(albumId, out var gate) ? gate.Task : Task.FromResult(cover?.Invoke(albumId)));
     }
 
-    private async Task<CoverLease?> LeaseAsync(string albumId, CoverSize size, Task<Bitmap?> read)
+    private async Task<CoverLease?> LeaseAsync(string albumId, CoverSize size, int pixels, Task<Bitmap?> read)
     {
         // On the caller's thread, so a gate opened on the UI thread leases before Gui.Settle() returns. The real service
         // may lease off the UI thread, which is safe (CoverLease.Dispose is atomic, Release locks, bitmaps are disposed
@@ -499,8 +502,10 @@ internal sealed class StubCovers(Func<string, Bitmap?>? cover = null, Func<strin
         {
             Interlocked.Decrement(ref _held);
             Leases.TryRemove(lease!, out _);
+            LeasePixels.TryRemove(lease!, out _);
         });
         Leases[lease] = (albumId, size);
+        LeasePixels[lease] = pixels;
         return lease;
     }
 

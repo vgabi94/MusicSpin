@@ -72,10 +72,6 @@ public sealed class SceneFlight : TemplatedControl
 
     public static readonly StyledProperty<double> AngleProperty = AvaloniaProperty.Register<SceneFlight, double>(nameof(Angle));
 
-    public static readonly StyledProperty<double> SpinRpmProperty = AvaloniaProperty.Register<SceneFlight, double>(nameof(SpinRpm));
-
-    public static readonly StyledProperty<double> TargetRpmProperty = AvaloniaProperty.Register<SceneFlight, double>(nameof(TargetRpm));
-
     private readonly MatrixTransform _packMove = new();
     private readonly MatrixTransform _recordMove = new();
     private readonly MatrixTransform _shadowMove = new();
@@ -133,18 +129,6 @@ public sealed class SceneFlight : TemplatedControl
         set => SetValue(AngleProperty, value);
     }
 
-    public double SpinRpm
-    {
-        get => GetValue(SpinRpmProperty);
-        set => SetValue(SpinRpmProperty, value);
-    }
-
-    public double TargetRpm
-    {
-        get => GetValue(TargetRpmProperty);
-        set => SetValue(TargetRpmProperty, value);
-    }
-
     /// <summary>The travelling sleeve (PART_Sleeve).</summary>
     public Control? Sleeve => _sleeve;
 
@@ -188,7 +172,7 @@ public sealed class SceneFlight : TemplatedControl
         {
             Lay();
         }
-        else if (change.Property == TimeProperty)
+        else if (change.Property == TimeProperty || (change.Property == IsVisibleProperty && IsVisible))
         {
             Move();
         }
@@ -228,39 +212,82 @@ public sealed class SceneFlight : TemplatedControl
     /// <summary>The pack, record, shadow and sleeve at <see cref="Time"/>: their transforms only.</summary>
     private void Move()
     {
-        if (_pack is null || _record is null || _sleeve is null || _size <= 0)
+        if (!IsVisible || _pack is null || _record is null || _sleeve is null || _size <= 0)
         {
             return;
         }
 
         var (size, record) = (_size, Landing.Width);
         var t = Time;
-        _packMove.Matrix = FlightAt(t, _from - _place, Source.Height / size);
+        SetMatrix(_packMove, FlightAt(t, _from - _place, Source.Height / size));
 
         // The record: out of the sleeve, then lifted back across onto the platter, its shadow growing and shrinking.
         var slide = SlideOut * record;
         var crossing = t >= SceneTimeline.CrossAt;
-        _record.ZIndex = crossing ? 3 : 1;
-        _shadow?.ZIndex = _record.ZIndex; // before the record: under it
-        _sleeve.ZIndex = 2;
+        var recordZ = crossing ? 3 : 1;
+        if (_record.ZIndex != recordZ)
+        {
+            _record.ZIndex = recordZ;
+        }
+
+        if (_shadow is not null && _shadow.ZIndex != recordZ)
+        {
+            _shadow.ZIndex = recordZ; // before the record: under it
+        }
+
+        if (_sleeve.ZIndex != 2)
+        {
+            _sleeve.ZIndex = 2;
+        }
+
         var (x, y, scale, shadowY, blur, alpha) = crossing
             ? Keyframes(CrossEasing.Ease(Progress(t, SceneTimeline.CrossAt + SceneTimeline.CrossDelayMs, SceneTimeline.CrossMs)))
             : (SlideEasing.Ease(Progress(t, SceneTimeline.SlideOutAt, SceneTimeline.SlideOutMs)), 0, 1, Cross[0].ShadowY, Cross[0].Blur, Cross[0].Alpha);
-        _recordMove.Matrix = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x * slide, y);
+        var recordMatrix = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(x * slide, y);
+        SetMatrix(_recordMove, recordMatrix);
         if (_shadow is not null)
         {
             // As the record's drop shadow would fall: offset in the record's own units, then moved with it.
-            _shadowMove.Matrix = Matrix.CreateTranslation(0, shadowY) * _recordMove.Matrix;
-            (_shadow.Blur, _shadow.Strength) = (blur, alpha);
+            SetMatrix(_shadowMove, Matrix.CreateTranslation(0, shadowY) * recordMatrix);
+            if (_shadow.Blur != blur)
+            {
+                _shadow.Blur = blur;
+            }
+
+            if (_shadow.Strength != alpha)
+            {
+                _shadow.Strength = alpha;
+            }
         }
 
-        // The sleeve drifts away and fades as the record crosses.
+        // The sleeve drifts away and fades as the record crosses, and hides once completely faded.
         var drift = crossing ? DriftEasing.Ease(Progress(t, SceneTimeline.CrossAt, SceneTimeline.DriftMs)) : 0;
-        var turn = Matrix.CreateScale(1 + ((DriftScale - 1) * drift), 1 + ((DriftScale - 1) * drift))
-                   * Matrix.CreateRotation(DriftAngle * drift * Math.PI / 180)
-                   * Matrix.CreateTranslation(Drift.X * size * drift, Drift.Y * size * drift);
-        _sleeveMove.Matrix = turn;
-        _sleeve.Opacity = 1 - drift;
+        var sleeveVisible = drift < 1;
+        if (_sleeve.IsVisible != sleeveVisible)
+        {
+            _sleeve.IsVisible = sleeveVisible;
+        }
+
+        if (sleeveVisible)
+        {
+            var turn = Matrix.CreateScale(1 + ((DriftScale - 1) * drift), 1 + ((DriftScale - 1) * drift))
+                       * Matrix.CreateRotation(DriftAngle * drift * Math.PI / 180)
+                       * Matrix.CreateTranslation(Drift.X * size * drift, Drift.Y * size * drift);
+            SetMatrix(_sleeveMove, turn);
+            var opacity = 1 - drift;
+            if (_sleeve.Opacity != opacity)
+            {
+                _sleeve.Opacity = opacity;
+            }
+        }
+    }
+
+    private static void SetMatrix(MatrixTransform transform, Matrix matrix)
+    {
+        if (transform.Matrix != matrix)
+        {
+            transform.Matrix = matrix;
+        }
     }
 
     /// <summary>

@@ -47,6 +47,9 @@ public sealed partial class TurntableSceneViewModel : ObservableObject, IDisposa
     private readonly IUiDispatcher _ui;
     private readonly Notices _notices;
     private ITimer? _timer;
+    private bool _frameLoopActive;
+    private bool _framePending;
+    private bool _sourceUnhidden;
     private long _start;
 #if PERF_MARKERS
     private PerfSpan _sceneSpan;
@@ -117,7 +120,8 @@ public sealed partial class TurntableSceneViewModel : ObservableObject, IDisposa
         return _notices.GuardAsync(async () =>
         {
             var tracks = _library.AlbumTracksAsync(albumId);
-            var cover = _covers.CoverAsync(albumId, CoverSize.Large, _nowPlaying.CoverPixels); // as Now Playing's, where it lands
+            var sleevePixels = _nowPlaying.CoverPixels;
+            var cover = _covers.CoverAsync(albumId, CoverService.SizeForDeck(sleevePixels), sleevePixels); // flying sleeve size (Medium <= 720 px, Large above)
             try
             {
                 await Task.WhenAll(tracks, cover).ConfigureAwait(true);
@@ -167,12 +171,13 @@ public sealed partial class TurntableSceneViewModel : ObservableObject, IDisposa
 
         _nowPlaying.HoldDeck(ArmState.Parked, spinning: false, empty: true);
         _player.HoldInput();
-        (_albumId, _multiplier, _start, _finishing) = (albumId, multiplier, _time.GetTimestamp(), false);
+        (_albumId, _multiplier, _start, _finishing, _sourceUnhidden) = (albumId, multiplier, _time.GetTimestamp(), false, false);
         _cover = cover;
         (Source, Landing, Cover, Time, Step, IsFlying) = (source, landing, cover?.Bitmap, 0, SceneStep.Flying, true);
         Places.HideSource(albumId, hidden: true);
-        _ = _nowPlaying.ShowAlbumAsync(albumId);
-        _timer = _time.CreateTimer(_ => _ui.Post(Tick), null, SpinClock.FrameInterval, SpinClock.FrameInterval);
+        _ = RotationalBlur.WarmAsync(cover?.Bitmap, _settings.RecordSpeed);
+        _ = _nowPlaying.ShowAlbumAsync(albumId, tracks);
+        StartFrameLoop();
 #if PERF_MARKERS
         _sceneSpan = Perf.Begin(Perf.SceneSession);
         _sceneSpanOpen = true;
@@ -180,8 +185,46 @@ public sealed partial class TurntableSceneViewModel : ObservableObject, IDisposa
         await _player.LoadTracksAsync(tracks).ConfigureAwait(true);
     }
 
+    private void StartFrameLoop()
+    {
+        _frameLoopActive = true;
+        if (_ui.SupportsFrameSync)
+        {
+            ScheduleFrame();
+        }
+        else
+        {
+            _timer = _time.CreateTimer(_ => _ui.Post(Tick), null, SpinClock.FrameInterval, SpinClock.FrameInterval);
+        }
+    }
+
+    private void ScheduleFrame()
+    {
+        if (_frameLoopActive && !_framePending)
+        {
+            _framePending = true;
+            _ui.RequestFrame(OnAnimationFrame);
+        }
+    }
+
+    private void OnAnimationFrame()
+    {
+        _framePending = false;
+        if (!_frameLoopActive)
+        {
+            return;
+        }
+
+        Tick();
+        if (_frameLoopActive)
+        {
+            ScheduleFrame();
+        }
+    }
+
     public void Dispose()
     {
+        _frameLoopActive = false;
         _timer?.Dispose();
         _timer = null;
 #if PERF_MARKERS
@@ -210,15 +253,20 @@ public sealed partial class TurntableSceneViewModel : ObservableObject, IDisposa
         }
 
         var t = Math.Min(_time.GetElapsedTime(_start).TotalMilliseconds / _multiplier, SceneTimeline.End);
-        Time = t;
+        if (IsFlying || t < SceneTimeline.LandAt)
+        {
+            Time = t;
+        }
+
         Step = SceneTimeline.StepAt(t);
         if (t >= SceneTimeline.OpenAt && !_nowPlaying.IsOpen)
         {
             _nowPlaying.Open();
         }
 
-        if (t >= SceneTimeline.FlightMs)
+        if (!_sourceUnhidden && t >= SceneTimeline.UnhideSourceAt)
         {
+            _sourceUnhidden = true;
             Places?.HideSource(_albumId!, hidden: false);
         }
 

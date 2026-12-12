@@ -26,6 +26,8 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
     private readonly TimeProvider _time;
     private readonly IUiDispatcher _ui;
     private ITimer? _timer;
+    private bool _running;
+    private bool _framePending;
     private long _last;
 #if PERF_MARKERS
     private PerfSpan _spinSpan;
@@ -76,8 +78,8 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsShown { get; set; } = true;
 
-    /// <summary>Whether the clock's timer is running (spinning, or spinning down, while the window shows).</summary>
-    public bool IsRunning => _timer is not null;
+    /// <summary>Whether the clock's frame loop is running (spinning, or spinning down, while the window shows).</summary>
+    public bool IsRunning => _running;
 
     /// <summary>Moves the clock forward by <paramref name="elapsed"/> (in steps of at most one frame).</summary>
     public void Advance(TimeSpan elapsed)
@@ -126,7 +128,7 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     partial void OnIsSpinningChanged(bool value)
     {
-        if (value && _timer is null && !_owed)
+        if (value && !_running && !_owed)
         {
             _last = _time.GetTimestamp();
             if (IsShown)
@@ -144,7 +146,7 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
     {
         if (!value)
         {
-            _owed = _timer is not null;
+            _owed = _running;
             Stop();
         }
         else if (_owed)
@@ -160,7 +162,15 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     private void Start()
     {
-        _timer = _time.CreateTimer(_ => _ui.Post(OnTimer), null, FrameInterval, FrameInterval);
+        _running = true;
+        if (_ui.SupportsFrameSync)
+        {
+            ScheduleFrame();
+        }
+        else
+        {
+            _timer = _time.CreateTimer(_ => _ui.Post(OnTimer), null, FrameInterval, FrameInterval);
+        }
 #if PERF_MARKERS
         _spinSpan = Perf.Begin(Perf.SpinSession);
         _spinSpanOpen = true;
@@ -168,9 +178,33 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsRunning));
     }
 
+    private void ScheduleFrame()
+    {
+        if (_running && !_framePending)
+        {
+            _framePending = true;
+            _ui.RequestFrame(OnAnimationFrame);
+        }
+    }
+
+    private void OnAnimationFrame()
+    {
+        _framePending = false;
+        if (!_running)
+        {
+            return;
+        }
+
+        Tick();
+        if (_running)
+        {
+            ScheduleFrame();
+        }
+    }
+
     private void OnTimer()
     {
-        if (_timer is not null)
+        if (_running && _timer is not null)
         {
             Tick();
         }
@@ -186,12 +220,13 @@ public sealed partial class SpinClock : ObservableObject, IDisposable
 
     private void Stop()
     {
-        if (_timer is null)
+        if (!_running)
         {
             return;
         }
 
-        _timer.Dispose();
+        _running = false;
+        _timer?.Dispose();
         _timer = null;
 #if PERF_MARKERS
         if (_spinSpanOpen)

@@ -463,7 +463,7 @@ public sealed class VinylView : Control
         public void Turn(double degrees)
         {
             _angle = degrees;
-            if (!_held)
+            if (!_held && (!_blurred || _blurOpacity > 0))
             {
                 Apply();
             }
@@ -493,7 +493,7 @@ public sealed class VinylView : Control
         /// <summary>Updates the blurred layer's compositor opacity without redrawing.</summary>
         public void SetBlurOpacity(double opacity)
         {
-            if (!_blurred)
+            if (!_blurred || (_applied && _blurOpacity == opacity))
             {
                 return;
             }

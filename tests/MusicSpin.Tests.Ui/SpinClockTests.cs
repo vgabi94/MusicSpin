@@ -317,5 +317,47 @@ public sealed class SpinClockTests : IDisposable
         Assert.False(_clock.IsRunning);
     }
 
+    [Fact]
+    public void When_the_dispatcher_supports_vsync_frame_sync_it_drives_frames_through_RequestFrame_and_stops_when_idle()
+    {
+        var frameUi = new FrameSyncDispatcher();
+        using var clock = new SpinClock(_time, frameUi) { MotionMultiplier = 0 };
+
+        clock.IsSpinning = true;
+        Assert.True(clock.IsRunning);
+        Assert.Equal(1, frameUi.PendingFrames);
+
+        _time.Advance(TimeSpan.FromMilliseconds(8)); // 125 Hz VSync step
+        frameUi.RunOneFrame();
+        Assert.True(clock.Angle > 0);
+        Assert.Equal(1, frameUi.PendingFrames);
+
+        clock.IsSpinning = false;
+        _time.Advance(TimeSpan.FromMilliseconds(8));
+        frameUi.RunOneFrame();
+        Assert.Equal(0, clock.Velocity);
+        Assert.False(clock.IsRunning);
+        Assert.Equal(0, frameUi.PendingFrames);
+    }
+
+    private sealed class FrameSyncDispatcher : IUiDispatcher
+    {
+        private readonly Queue<Action> _frames = new();
+
+        public bool SupportsFrameSync => true;
+
+        public int PendingFrames => _frames.Count;
+
+        public void Post(Action action) => action();
+
+        public void RequestFrame(Action callback) => _frames.Enqueue(callback);
+
+        public void RunOneFrame()
+        {
+            Assert.True(_frames.TryDequeue(out var frame), "expected a scheduled animation frame");
+            frame();
+        }
+    }
+
     public void Dispose() => _clock.Dispose();
 }

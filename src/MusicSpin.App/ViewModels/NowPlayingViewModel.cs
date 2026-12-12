@@ -113,13 +113,17 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
     /// <summary>The album's artist alone (the player's, for a file outside the library): a dragged track's ghost names it.</summary>
     public string? AlbumArtist { get; private set; }
 
-    /// <summary>The cover, large: the record's label (and the turntable scene's sleeve). Held while shown.</summary>
+    /// <summary>The vinyl centre label's diameter as a share of the platter's (Styles/Metrics.axaml: VinylLabelScale).</summary>
+    public const double LabelScale = 0.35;
+
+    /// <summary>The cover, sized for the vinyl centre label. Held while shown.</summary>
     [ObservableProperty]
     public partial Bitmap? Cover { get; private set; }
 
     /// <summary>
-    /// The most pixels across the deck has shown its record at (the view reports it): the large cover is decoded no
-    /// larger, and read again when the deck outgrows it. It only grows, so a smaller window doesn't decode it again.
+    /// The most pixels across the deck's platter has shown at (reported from the window and deck): the turntable scene's
+    /// flying sleeve decodes at this width, while the deck's centre label decodes at <see cref="LabelPixels"/>. It only
+    /// grows, so a smaller window doesn't decode again.
     /// </summary>
     public int CoverPixels
     {
@@ -131,7 +135,11 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
                 return;
             }
 
-            var redecode = CoverService.Width(CoverSize.Large, value) != CoverService.Width(CoverSize.Large, field);
+            var oldLabel = LabelPixelsFor(field);
+            var newLabel = LabelPixelsFor(value);
+            var oldSize = CoverService.SizeForDeck(oldLabel);
+            var newSize = CoverService.SizeForDeck(newLabel);
+            var redecode = oldSize != newSize || CoverService.Width(newSize, newLabel) != CoverService.Width(oldSize, oldLabel);
             field = value;
             if (redecode && _cover is not null && _albumId is { } albumId)
             {
@@ -139,6 +147,11 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
             }
         }
     }
+
+    /// <summary>The pixels across the deck's vinyl centre label (~35% of <see cref="CoverPixels"/>).</summary>
+    public int LabelPixels => LabelPixelsFor(CoverPixels);
+
+    private static int LabelPixelsFor(int platterPixels) => platterPixels > 0 ? (int)Math.Ceiling(platterPixels * LabelScale) : 0;
 
     /// <summary>The cover, small: the blurred background is made from it once per album (a blurred image needs few pixels).</summary>
     [ObservableProperty]
@@ -181,9 +194,10 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
 
     /// <summary>
     /// Shows the playing track's library album (<paramref name="albumId"/>; null: a file outside the library, shown with
-    /// the player's own title and artist).
+    /// the player's own title and artist). When <paramref name="prefetchedTracks"/> is supplied (the turntable scene
+    /// already read them), the duplicate track query is skipped.
     /// </summary>
-    public async Task ShowAlbumAsync(string? albumId)
+    public async Task ShowAlbumAsync(string? albumId, IReadOnlyList<TrackSummary>? prefetchedTracks = null)
     {
 #if PERF_MARKERS
         using var span = Perf.Begin(Perf.NowPlayingShow);
@@ -201,7 +215,8 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
 
         // The cover is asked for now but awaited apart: it waits out a busy library on its own (see CoverService).
         var read = ++_coverReads;
-        var cover = _covers.CoverAsync(albumId, CoverSize.Large, CoverPixels);
+        var labelPixels = LabelPixels;
+        var cover = _covers.CoverAsync(albumId, CoverService.SizeForDeck(labelPixels), labelPixels);
         var taken = false;
         _ = ShowBackdropAsync(albumId, _covers.CoverAsync(albumId, CoverSize.Small));
         try
@@ -213,9 +228,17 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
                 try
                 {
                     var albumsRead = _library.AlbumsAsync();
-                    var tracksRead = _library.AlbumTracksAsync(albumId);
-                    await Task.WhenAll(albumsRead, tracksRead).ConfigureAwait(true);
-                    (albums, tracks) = (albumsRead.Result, tracksRead.Result);
+                    if (prefetchedTracks is not null)
+                    {
+                        albums = await albumsRead.ConfigureAwait(true);
+                        tracks = prefetchedTracks;
+                    }
+                    else
+                    {
+                        var tracksRead = _library.AlbumTracksAsync(albumId);
+                        await Task.WhenAll(albumsRead, tracksRead).ConfigureAwait(true);
+                        (albums, tracks) = (albumsRead.Result, tracksRead.Result);
+                    }
                 }
                 catch (Exception ex) when (OwedReads.IsBusy(ex))
                 {
@@ -279,9 +302,10 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
     {
         var read = ++_coverReads;
         CoverLease? lease;
+        var labelPixels = LabelPixels;
         try
         {
-            lease = await _covers.CoverAsync(albumId, CoverSize.Large, CoverPixels).ConfigureAwait(true);
+            lease = await _covers.CoverAsync(albumId, CoverService.SizeForDeck(labelPixels), labelPixels).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is MusicSpinException or IOException or UnauthorizedAccessException)
         {

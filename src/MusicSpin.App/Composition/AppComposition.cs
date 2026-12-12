@@ -75,6 +75,11 @@ public static class AppComposition
     {
         var viewModel = new MainWindowViewModel(services);
         var window = new MainWindow { DataContext = viewModel };
+        if (services.Ui is AvaloniaUiDispatcher dispatcher && ReferenceEquals(services.Time, TimeProvider.System))
+        {
+            window.Opened += (_, _) => dispatcher.Attach(window);
+            window.Closed += (_, _) => dispatcher.Detach(window);
+        }
         if (OperatingSystem.IsWindows())
         {
             // Before the window shows: its taskbar button is made then, and says so (#142).

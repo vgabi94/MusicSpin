@@ -11,7 +11,7 @@ namespace MusicSpin.App.Theming;
 /// <summary>
 /// Precomputes a rotationally motion-blurred label image for a spinning vinyl disc (ported from MusicSpinNano's
 /// rotational comb+box filter). Blurred images are cached per source <see cref="IImage"/> and quantized RPM bucket so
-/// 60 fps playback runs at zero extra per-frame CPU cost.
+/// 60+ fps playback runs at zero extra per-frame CPU cost.
 /// </summary>
 public static class RotationalBlur
 {
@@ -72,6 +72,75 @@ public static class RotationalBlur
     }
 
     /// <summary>
+    /// Precomputes and caches the blurred bitmap for <paramref name="source"/> at <paramref name="rpm"/> off the UI
+    /// thread so the first spinning frame is an O(1) cache hit with zero UI-thread stall.
+    /// </summary>
+    public static async Task WarmAsync(IImage? source, double rpm)
+    {
+        if (source is null || RpmBucket(rpm) is not { } bucket)
+        {
+            return;
+        }
+
+        var entry = Cache.GetOrCreateValue(source);
+        lock (entry)
+        {
+            if (entry.Bucket == bucket && (entry.Image is not null || entry.WarmingBucket == bucket))
+            {
+                return;
+            }
+
+            entry.WarmingBucket = bucket;
+        }
+
+        if (!TryExtractSquare(source, out var raw, out var target))
+        {
+            lock (entry)
+            {
+                if (entry.WarmingBucket == bucket)
+                {
+                    entry.WarmingBucket = 0;
+                }
+            }
+
+            return;
+        }
+
+        var blurred = await Task.Run(() => BuildPixels(raw, target, target, bucket, out _, out _)).ConfigureAwait(false);
+        if (blurred is null)
+        {
+            lock (entry)
+            {
+                if (entry.WarmingBucket == bucket)
+                {
+                    entry.WarmingBucket = 0;
+                }
+            }
+
+            return;
+        }
+
+        var bitmap = CreateWriteableBitmap(blurred, target, target);
+        lock (entry)
+        {
+            if (entry.Bucket != bucket || entry.Image is null)
+            {
+                entry.Bucket = bucket;
+                entry.Image = bitmap;
+            }
+            else
+            {
+                bitmap.Dispose();
+            }
+
+            if (entry.WarmingBucket == bucket)
+            {
+                entry.WarmingBucket = 0;
+            }
+        }
+    }
+
+    /// <summary>
     /// Returns a cached rotationally blurred bitmap for <paramref name="source"/> at <paramref name="rpm"/>, or
     /// <c>null</c> when no blur applies at that speed.
     /// </summary>
@@ -98,6 +167,7 @@ public static class RotationalBlur
 
             entry.Bucket = bucket;
             entry.Image = built;
+            entry.WarmingBucket = 0;
             return built;
         }
     }
@@ -169,12 +239,14 @@ public static class RotationalBlur
         return result;
     }
 
-    private static WriteableBitmap? BuildBitmap(IImage source, double rpm)
+    private static bool TryExtractSquare(IImage source, out byte[] raw, out int target)
     {
+        raw = [];
+        target = 0;
         var size = source.Size;
         if (size.Width <= 0 || size.Height <= 0)
         {
-            return null;
+            return false;
         }
 
         var pixelSide = source is Bitmap bmp
@@ -182,50 +254,58 @@ public static class RotationalBlur
             : (int)Math.Ceiling(Math.Min(size.Width, size.Height));
         if (pixelSide <= 0)
         {
-            return null;
+            return false;
         }
 
-        var target = Math.Clamp(pixelSide, 2, BlurSize);
+        target = Math.Clamp(pixelSide, 2, BlurSize);
         var pixelSize = new PixelSize(target, target);
-        var raw = new byte[target * target * 4];
-        using (var rtb = new RenderTargetBitmap(pixelSize))
+        raw = new byte[target * target * 4];
+        using var rtb = new RenderTargetBitmap(pixelSize);
+        using (var drawing = rtb.CreateDrawingContext())
         {
-            using (var drawing = rtb.CreateDrawingContext())
-            {
-                var side = Math.Min(size.Width, size.Height);
-                var crop = new Rect((size.Width - side) / 2, (size.Height - side) / 2, side, side);
-                drawing.DrawImage(source, crop, new Rect(0, 0, target, target));
-            }
+            var side = Math.Min(size.Width, size.Height);
+            var crop = new Rect((size.Width - side) / 2, (size.Height - side) / 2, side, side);
+            drawing.DrawImage(source, crop, new Rect(0, 0, target, target));
+        }
 
-            var handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
-            try
-            {
-                rtb.CopyPixels(new PixelRect(pixelSize), handle.AddrOfPinnedObject(), raw.Length, target * 4);
-            }
-            finally
-            {
-                handle.Free();
-            }
+        var handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
+        try
+        {
+            rtb.CopyPixels(new PixelRect(pixelSize), handle.AddrOfPinnedObject(), raw.Length, target * 4);
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return true;
+    }
+
+    private static WriteableBitmap? BuildBitmap(IImage source, double rpm)
+    {
+        if (!TryExtractSquare(source, out var raw, out var target))
+        {
+            return null;
         }
 
         var blurred = BuildPixels(raw, target, target, rpm, out var outW, out var outH);
-        if (blurred is null)
-        {
-            return null;
-        }
+        return blurred is null ? null : CreateWriteableBitmap(blurred, outW, outH);
+    }
 
-        var bitmap = new WriteableBitmap(new PixelSize(outW, outH), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+    private static WriteableBitmap CreateWriteableBitmap(byte[] pixels, int width, int height)
+    {
+        var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using var fb = bitmap.Lock();
-        var srcStride = outW * 4;
+        var srcStride = width * 4;
         if (fb.RowBytes == srcStride)
         {
-            Marshal.Copy(blurred, 0, fb.Address, blurred.Length);
+            Marshal.Copy(pixels, 0, fb.Address, pixels.Length);
         }
         else
         {
-            for (var y = 0; y < outH; y++)
+            for (var y = 0; y < height; y++)
             {
-                Marshal.Copy(blurred, y * srcStride, fb.Address + (y * fb.RowBytes), srcStride);
+                Marshal.Copy(pixels, y * srcStride, fb.Address + (y * fb.RowBytes), srcStride);
             }
         }
 
@@ -245,15 +325,15 @@ public static class RotationalBlur
         for (var y = 0; y < target; y++)
         {
             var sy = Math.Clamp(y0 + ((y + 0.5f) * scale) - 0.5f, 0f, maxY);
-            var sy0 = (int)MathF.Floor(sy);
-            var sy1 = Math.Min(sy0 + 1, maxY);
+            var sy0 = (int)sy;
+            var sy1 = sy0 < maxY ? sy0 + 1 : maxY;
             var fy = sy - sy0;
 
             for (var x = 0; x < target; x++)
             {
                 var sx = Math.Clamp(x0 + ((x + 0.5f) * scale) - 0.5f, 0f, maxX);
-                var sx0 = (int)MathF.Floor(sx);
-                var sx1 = Math.Min(sx0 + 1, maxX);
+                var sx0 = (int)sx;
+                var sx1 = sx0 < maxX ? sx0 + 1 : maxX;
                 var fx = sx - sx0;
 
                 var w00 = (1f - fx) * (1f - fy);
@@ -270,7 +350,7 @@ public static class RotationalBlur
                 for (var c = 0; c < 4; c++)
                 {
                     var v = (src[i00 + c] * w00) + (src[i10 + c] * w10) + (src[i01 + c] * w01) + (src[i11 + c] * w11);
-                    dst[outI + c] = (byte)Math.Clamp(MathF.Round(v), 0f, 255f);
+                    dst[outI + c] = (byte)Math.Clamp((int)(v + 0.5f), 0, 255);
                 }
             }
         }
@@ -278,71 +358,98 @@ public static class RotationalBlur
         return dst;
     }
 
-    private static byte[] BlurPass(byte[] src, int size, float[] angles)
+    private static unsafe byte[] BlurPass(byte[] src, int size, float[] angles)
     {
         var n = angles.Length;
-        var cos = new float[n];
-        var sin = new float[n];
+        Span<float> cos = stackalloc float[n];
+        Span<float> sin = stackalloc float[n];
         for (var i = 0; i < n; i++)
         {
-            cos[i] = MathF.Cos(angles[i]);
-            sin[i] = MathF.Sin(angles[i]);
+            (sin[i], cos[i]) = MathF.SinCos(angles[i]);
         }
 
-        var half = (size - 1) * 0.5f;
-        var maxCoord = (float)(size - 1);
+        var maxIdx = size - 1;
+        var half = maxIdx * 0.5f;
+        var maxCoord = (float)maxIdx;
         var maxR2 = (half + 1.5f) * (half + 1.5f);
         var invN = 1.0f / n;
+        var rowBytes = size * 4;
 
         var dst = (byte[])src.Clone();
-        for (var y = 0; y < size; y++)
+        fixed (byte* srcPtr = src)
+        fixed (byte* dstPtr = dst)
         {
-            var dy = y - half;
-            var dy2 = dy * dy;
-            var rowOff = y * size * 4;
-            for (var x = 0; x < size; x++)
+            for (var y = 0; y < size; y++)
             {
-                var dx = x - half;
-                if ((dx * dx) + dy2 > maxR2)
+                var dy = y - half;
+                var dy2 = dy * dy;
+                var dstRow = dstPtr + (y * rowBytes);
+                for (var x = 0; x < size; x++)
                 {
-                    continue;
+                    var dx = x - half;
+                    if ((dx * dx) + dy2 > maxR2)
+                    {
+                        continue;
+                    }
+
+                    float a0 = 0, a1 = 0, a2 = 0, a3 = 0;
+                    for (var t = 0; t < n; t++)
+                    {
+                        var c = cos[t];
+                        var s = sin[t];
+                        var sx = half + (dx * c) - (dy * s);
+                        if (sx < 0f)
+                        {
+                            sx = 0f;
+                        }
+                        else if (sx > maxCoord)
+                        {
+                            sx = maxCoord;
+                        }
+
+                        var sy = half + (dx * s) + (dy * c);
+                        if (sy < 0f)
+                        {
+                            sy = 0f;
+                        }
+                        else if (sy > maxCoord)
+                        {
+                            sy = maxCoord;
+                        }
+
+                        var x0 = (int)sx;
+                        var y0 = (int)sy;
+                        var x1 = x0 < maxIdx ? x0 + 1 : maxIdx;
+                        var y1 = y0 < maxIdx ? y0 + 1 : maxIdx;
+                        var fx = sx - x0;
+                        var fy = sy - y0;
+                        var omfx = 1f - fx;
+                        var omfy = 1f - fy;
+
+                        var w00 = omfx * omfy;
+                        var w10 = fx * omfy;
+                        var w01 = omfx * fy;
+                        var w11 = fx * fy;
+
+                        var row0 = srcPtr + (y0 * rowBytes);
+                        var row1 = srcPtr + (y1 * rowBytes);
+                        var p00 = row0 + (x0 * 4);
+                        var p10 = row0 + (x1 * 4);
+                        var p01 = row1 + (x0 * 4);
+                        var p11 = row1 + (x1 * 4);
+
+                        a0 += (p00[0] * w00) + (p10[0] * w10) + (p01[0] * w01) + (p11[0] * w11);
+                        a1 += (p00[1] * w00) + (p10[1] * w10) + (p01[1] * w01) + (p11[1] * w11);
+                        a2 += (p00[2] * w00) + (p10[2] * w10) + (p01[2] * w01) + (p11[2] * w11);
+                        a3 += (p00[3] * w00) + (p10[3] * w10) + (p01[3] * w01) + (p11[3] * w11);
+                    }
+
+                    var outP = dstRow + (x * 4);
+                    outP[0] = (byte)Math.Clamp((int)((a0 * invN) + 0.5f), 0, 255);
+                    outP[1] = (byte)Math.Clamp((int)((a1 * invN) + 0.5f), 0, 255);
+                    outP[2] = (byte)Math.Clamp((int)((a2 * invN) + 0.5f), 0, 255);
+                    outP[3] = (byte)Math.Clamp((int)((a3 * invN) + 0.5f), 0, 255);
                 }
-
-                float a0 = 0, a1 = 0, a2 = 0, a3 = 0;
-                for (var t = 0; t < n; t++)
-                {
-                    var c = cos[t];
-                    var s = sin[t];
-                    var sx = Math.Clamp(half + (dx * c) - (dy * s), 0f, maxCoord);
-                    var sy = Math.Clamp(half + (dx * s) + (dy * c), 0f, maxCoord);
-                    var x0 = (int)MathF.Floor(sx);
-                    var y0 = (int)MathF.Floor(sy);
-                    var x1 = Math.Min(x0 + 1, size - 1);
-                    var y1 = Math.Min(y0 + 1, size - 1);
-                    var fx = sx - x0;
-                    var fy = sy - y0;
-
-                    var w00 = (1f - fx) * (1f - fy);
-                    var w10 = fx * (1f - fy);
-                    var w01 = (1f - fx) * fy;
-                    var w11 = fx * fy;
-
-                    var i00 = ((y0 * size) + x0) * 4;
-                    var i10 = ((y0 * size) + x1) * 4;
-                    var i01 = ((y1 * size) + x0) * 4;
-                    var i11 = ((y1 * size) + x1) * 4;
-
-                    a0 += (src[i00] * w00) + (src[i10] * w10) + (src[i01] * w01) + (src[i11] * w11);
-                    a1 += (src[i00 + 1] * w00) + (src[i10 + 1] * w10) + (src[i01 + 1] * w01) + (src[i11 + 1] * w11);
-                    a2 += (src[i00 + 2] * w00) + (src[i10 + 2] * w10) + (src[i01 + 2] * w01) + (src[i11 + 2] * w11);
-                    a3 += (src[i00 + 3] * w00) + (src[i10 + 3] * w10) + (src[i01 + 3] * w01) + (src[i11 + 3] * w11);
-                }
-
-                var outI = rowOff + (x * 4);
-                dst[outI] = (byte)Math.Clamp(MathF.Round(a0 * invN), 0f, 255f);
-                dst[outI + 1] = (byte)Math.Clamp(MathF.Round(a1 * invN), 0f, 255f);
-                dst[outI + 2] = (byte)Math.Clamp(MathF.Round(a2 * invN), 0f, 255f);
-                dst[outI + 3] = (byte)Math.Clamp(MathF.Round(a3 * invN), 0f, 255f);
             }
         }
 
@@ -352,6 +459,7 @@ public static class RotationalBlur
     private sealed class CacheEntry
     {
         public int Bucket;
+        public int WarmingBucket;
         public Bitmap? Image;
     }
 }

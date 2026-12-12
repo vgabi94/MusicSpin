@@ -32,7 +32,8 @@ public sealed class DiscShadow : Control
 
     public static readonly StyledProperty<bool> OutsideOnlyProperty = AvaloniaProperty.Register<DiscShadow, bool>(nameof(OutsideOnly));
 
-    private IBrush? _brush;
+    private readonly Dictionary<(double Radius, int BlurStep, Color Color), RadialGradientBrush> _brushes = new();
+    private RadialGradientBrush? _brush;
 
     /// <summary>The window's pixels a unit here, when it was last drawn.</summary>
     private double _pixels = 1;
@@ -40,7 +41,7 @@ public sealed class DiscShadow : Control
     static DiscShadow()
     {
         AffectsRender<DiscShadow>(BlurProperty, ColorProperty, StrengthProperty, PixelOffsetYProperty, OutsideOnlyProperty);
-        foreach (var property in new AvaloniaProperty[] { BlurProperty, ColorProperty, StrengthProperty, BoundsProperty })
+        foreach (var property in new AvaloniaProperty[] { BlurProperty, ColorProperty, BoundsProperty })
         {
             property.Changed.AddClassHandler<DiscShadow>((shadow, _) => shadow._brush = null);
         }
@@ -109,14 +110,42 @@ public sealed class DiscShadow : Control
 
         var sigma = Sigma(Blur);
         var reach = radius + (3 * sigma);
-        _pixels = Pixels();
-        var offset = PixelOffsetY / _pixels;
+        var offset = 0.0;
+        if (PixelOffsetY != 0)
+        {
+            _pixels = Pixels();
+            offset = PixelOffsetY / _pixels;
+        }
+
         var disc = new Point(Bounds.Width / 2, Bounds.Height / 2);
         var centre = disc + new Vector(0, offset);
+        var brush = _brush ??= GetOrMake(radius, Blur, Color);
         using (OutsideOnly ? context.PushGeometryClip(Outside(disc, radius, reach + Math.Abs(offset))) : default(DrawingContext.PushedState?))
+        using (Strength < 1 ? context.PushOpacity(Math.Clamp(Strength, 0, 1)) : default(DrawingContext.PushedState?))
         {
-            context.DrawEllipse(_brush ??= Make(radius, sigma, reach), null, centre, reach, reach);
+            context.DrawEllipse(brush, null, centre, reach, reach);
         }
+    }
+
+    private RadialGradientBrush GetOrMake(double radius, double blur, Color color)
+    {
+        var quantized = blur > 0 ? Math.Max(0.5, Math.Round(blur * 2) / 2) : 0;
+        var key = (Math.Round(radius, 2), (int)Math.Round(quantized * 2), color);
+        if (_brushes.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var sigma = Sigma(quantized);
+        var reach = radius + (3 * sigma);
+        var made = Make(radius, sigma, reach);
+        if (_brushes.Count >= 64)
+        {
+            _brushes.Clear();
+        }
+
+        _brushes[key] = made;
+        return made;
     }
 
     /// <summary>All round the disc, out to <paramref name="reach"/>, but not the disc.</summary>
@@ -159,7 +188,7 @@ public sealed class DiscShadow : Control
         return new RadialGradientBrush { GradientStops = stops };
     }
 
-    private Color Shade(double share) => Color.FromArgb((byte)Math.Round(Math.Clamp(Color.A * Strength * share, 0, 255)), Color.R, Color.G, Color.B);
+    private Color Shade(double share) => Color.FromArgb((byte)Math.Round(Math.Clamp(Color.A * share, 0, 255)), Color.R, Color.G, Color.B);
 
     /// <summary>The complementary error function (Abramowitz and Stegun 7.1.26, within 1.5e-7).</summary>
     private static double Erfc(double x)

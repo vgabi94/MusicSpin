@@ -153,6 +153,65 @@ public sealed class RotationalBlurTests
     }
 
     [AvaloniaFact]
+    public async Task WarmAsync_precomputes_and_populates_the_cache_for_GetOrCreate()
+    {
+        var cover = SplitBitmap(128);
+        await RotationalBlur.WarmAsync(cover, 45);
+
+        var cached = RotationalBlur.GetOrCreate(cover, 45);
+        var again = RotationalBlur.GetOrCreate(cover, 45);
+        Assert.NotNull(cached);
+        Assert.Same(cached, again);
+    }
+
+    [AvaloniaFact]
+    public void DiscShadow_does_not_rebuild_its_gradient_when_only_strength_changes_and_reuses_cached_blur_steps()
+    {
+        var shadow = new DiscShadow { Width = 200, Height = 200, Blur = 12, Strength = 0.4 };
+        var window = new Window { Width = 240, Height = 240, Content = shadow };
+        window.Show();
+        try
+        {
+            Gui.Settle();
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.Equal(1, shadow.Made);
+
+            // Strength changes apply via PushOpacity — never rebuilding the gradient brush.
+            shadow.Strength = 0.8;
+            Gui.Settle();
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.Equal(1, shadow.Made);
+
+            // Moving to another blur step and returning reuses the cached brush for 12.
+            shadow.Blur = 24;
+            Gui.Settle();
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.Equal(2, shadow.Made);
+
+            shadow.Blur = 12;
+            Gui.Settle();
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.Equal(2, shadow.Made);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void VinylView_fades_rotational_blur_in_without_redrawing_per_frame_and_respects_spin_hold()
     {
         var record = new VinylView

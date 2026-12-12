@@ -176,11 +176,13 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Cover}"
                                                 Angle="{TemplateBinding Angle}"
-                                                SpinRpm="{TemplateBinding SpinRpm}"
-                                                TargetRpm="{TemplateBinding TargetRpm}"
                                                 HorizontalAlignment="Left"
                                                 VerticalAlignment="Top" />
-                            <controls:CoverView Name="PART_Sleeve" Source="{TemplateBinding Cover}" Title="{TemplateBinding Title}" />
+                            <!-- Cached once per flight so CoverView's 24px BoxShadow isn't re-blurred every frame; the margin leaves room for the shadow. -->
+                            <Panel Name="PART_Sleeve" CacheMode="{StaticResource MotionCache}">
+                                <Border Background="Transparent" Margin="-24,-14,-24,-34" IsHitTestVisible="False" />
+                                <controls:CoverView Source="{TemplateBinding Cover}" Title="{TemplateBinding Title}" />
+                            </Panel>
                         </Panel>
                     </Canvas>
                 </ControlTemplate>

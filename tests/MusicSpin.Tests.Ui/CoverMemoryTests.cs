@@ -240,19 +240,21 @@ public sealed class CoverMemoryTests
     // ---- Now Playing ---------------------------------------------------------------------------------------------
 
     [AvaloniaFact]
-    public async Task Now_playing_20_albums_in_turn_holds_one_large_cover_and_one_small()
+    public async Task Now_playing_20_albums_in_turn_holds_one_label_cover_and_small_covers()
     {
         var covers = SampleLibrary.Covers(accents: true);
         await using var app = await OpenAsync(covers);
         app.ViewModel.NowPlaying.Open();
+        var labelPixels = app.ViewModel.NowPlaying.LabelPixels;
 
         foreach (var album in Enumerable.Range(0, 20).Select(i => new[] { 1, 3, 4, 6, 7, 8, 9 }[i % 7]))
         {
             await PlayAsync(app, album);
             await Gui.UntilAsync(() => app.ViewModel.NowPlaying.Cover is not null && app.ViewModel.NowPlaying.BackdropCover is not null, "its covers");
             Gui.Settle();
-            var large = covers.Leases.Values.Where(l => l.Size == CoverSize.Large).ToList();
-            Assert.Equal([(SampleLibrary.AlbumId(album), CoverSize.Large)], large);
+            var labels = covers.Leases.Where(kv => covers.LeasePixels.GetValueOrDefault(kv.Key) == labelPixels).Select(kv => kv.Value).ToList();
+            Assert.Equal([(SampleLibrary.AlbumId(album), CoverSize.Medium)], labels);
+            Assert.DoesNotContain(covers.Leases.Values, l => l.Size == CoverSize.Large);
             Assert.Equal(2, covers.Leases.Values.Count(l => l.Size == CoverSize.Small)); // the background's and the player bar's
             Assert.All(covers.Leases.Values.Where(l => l.Size == CoverSize.Small), l => Assert.Equal(SampleLibrary.AlbumId(album), l.AlbumId));
         }
@@ -266,6 +268,7 @@ public sealed class CoverMemoryTests
         var slow = covers.Gates[SampleLibrary.AlbumId(6)] = new TaskCompletionSource<Bitmap?>();
         await using var app = await OpenAsync(covers);
         app.ViewModel.NowPlaying.Open();
+        var labelPixels = app.ViewModel.NowPlaying.LabelPixels;
 
         app.Scripted!.Status = ScriptedPlayer.Playing(SampleLibrary.Albums[5].Tracks[0], trackId: SampleLibrary.TrackId(6, 1));
         await app.Scripted.PushAsync("stateChanged");
@@ -278,11 +281,11 @@ public sealed class CoverMemoryTests
 
         Assert.DoesNotContain(covers.Leases.Values, l => l.AlbumId == SampleLibrary.AlbumId(6));
         Assert.Equal("Velvet Hours", app.ViewModel.NowPlaying.Title); // the second album's, its cover shown
-        Assert.Contains(covers.Leases.Values, l => l == (SampleLibrary.AlbumId(7), CoverSize.Large));
+        Assert.Contains(covers.Leases, kv => kv.Value == (SampleLibrary.AlbumId(7), CoverSize.Medium) && covers.LeasePixels.GetValueOrDefault(kv.Key) == labelPixels);
     }
 
     [AvaloniaFact]
-    public async Task The_large_cover_is_asked_for_at_the_pixels_across_the_platter_and_again_when_it_grows()
+    public async Task The_deck_label_cover_is_asked_for_at_label_pixels_and_again_when_it_grows()
     {
         var covers = SampleLibrary.Covers(accents: true);
         await using var app = await OpenAsync(covers);
@@ -290,39 +293,62 @@ public sealed class CoverMemoryTests
         await PlayAsync(app, 6);
         var deck = Gui.Find<DeckHost>(app.Window, "Deck");
         var platter = Math.Min(app.Window.ClientSize.Height * deck.HeightShare, app.Window.ClientSize.Width * deck.WidthShare);
+        var expectedLabel = (int)Math.Ceiling(Math.Ceiling(platter) * NowPlayingViewModel.LabelScale);
         Assert.Equal((int)Math.Ceiling(platter), app.ViewModel.NowPlaying.CoverPixels);
-        Assert.Equal(app.ViewModel.NowPlaying.CoverPixels, covers.Asked.Last(a => a.Size == CoverSize.Large).Pixels);
+        Assert.Equal(expectedLabel, app.ViewModel.NowPlaying.LabelPixels);
+        Assert.Equal((CoverSize.Medium, expectedLabel), covers.Asked.Where(a => a.AlbumId == SampleLibrary.AlbumId(6) && a.Size != CoverSize.Small).Select(a => (a.Size, a.Pixels)).Last());
         var first = app.ViewModel.NowPlaying.Cover;
 
-        (app.Window.Width, app.Window.Height) = (2560, 1440); // a step bigger
+        (app.Window.Width, app.Window.Height) = (2560, 1800); // label grows past the 256 px decode step into 384 px
         Gui.Settle();
-        await Gui.UntilAsync(() => covers.Asked.Last(a => a.Size == CoverSize.Large).Pixels > (int)Math.Ceiling(platter), "the cover asked for again");
-        Assert.Equal(app.ViewModel.NowPlaying.CoverPixels, covers.Asked.Last(a => a.Size == CoverSize.Large).Pixels);
-        Assert.Single(covers.Leases.Values, l => l.Size == CoverSize.Large); // the old one let go
+        var grownLabel = app.ViewModel.NowPlaying.LabelPixels;
+        Assert.True(grownLabel > expectedLabel, $"expected grown label {grownLabel} > {expectedLabel}");
+        await Gui.UntilAsync(() => covers.Asked.Any(a => a == (SampleLibrary.AlbumId(6), CoverSize.Medium, grownLabel)), "the label cover asked for again");
+        Assert.Single(covers.Leases, kv => kv.Value.AlbumId == SampleLibrary.AlbumId(6) && covers.LeasePixels.GetValueOrDefault(kv.Key) == grownLabel);
+        Assert.DoesNotContain(covers.Leases, kv => kv.Value.AlbumId == SampleLibrary.AlbumId(6) && covers.LeasePixels.GetValueOrDefault(kv.Key) == expectedLabel); // old one let go
         Assert.NotNull(first);
 
-        var asked = covers.Asked.Count(a => a.Size == CoverSize.Large);
+        var asked = covers.Asked.Count(a => a == (SampleLibrary.AlbumId(6), CoverSize.Medium, grownLabel));
         (app.Window.Width, app.Window.Height) = (1100, 720); // smaller: what it has will do
         Gui.Settle();
-        Assert.Equal(asked, covers.Asked.Count(a => a.Size == CoverSize.Large));
+        Assert.Equal(asked, covers.Asked.Count(a => a == (SampleLibrary.AlbumId(6), CoverSize.Medium, grownLabel)));
     }
 
     [AvaloniaFact]
-    public async Task The_turntable_scene_lets_go_of_its_cover_once_the_record_lands()
+    public async Task The_turntable_scene_uses_known_platter_pixels_on_first_click_and_lets_go_once_the_record_lands()
     {
         var covers = SampleLibrary.Covers(accents: true);
         await using var app = await OpenAsync(covers);
+        // Before Now Playing ever opens, the window has already reported platter pixels (never 0 / 2048 px fallback).
+        Assert.True(app.ViewModel.NowPlaying.CoverPixels > 0);
+        var sleevePixels = app.ViewModel.NowPlaying.CoverPixels;
+        var labelPixels = app.ViewModel.NowPlaying.LabelPixels;
         var card = Gui.All<Button>(app.Window).Single(b => b.Classes.Contains("card") && b.DataContext is AlbumItemViewModel a && a.Album.Id == SampleLibrary.AlbumId(1));
 
         Gui.Click(app.Window, card);
         await Gui.UntilAsync(() => app.ViewModel.Scene.IsRunning, "the scene");
-        Assert.Contains(covers.Leases.Values, l => l == (SampleLibrary.AlbumId(1), CoverSize.Large));
+        Assert.Contains(covers.Asked, a => a == (SampleLibrary.AlbumId(1), CoverSize.Medium, sleevePixels));
+        Assert.DoesNotContain(covers.Asked, a => a.Pixels == 0 && a.Size == CoverSize.Large);
+        Assert.Contains(covers.Leases, kv => kv.Value == (SampleLibrary.AlbumId(1), CoverSize.Medium) && covers.LeasePixels.GetValueOrDefault(kv.Key) == sleevePixels);
         await app.PlaySceneAsync();
         Gui.Settle();
 
         Assert.False(app.ViewModel.Scene.IsRunning);
         Assert.Null(app.ViewModel.Scene.Cover);
-        Assert.Single(covers.Leases.Values, l => l.Size == CoverSize.Large); // Now Playing's, the deck's label
+        Assert.DoesNotContain(covers.Leases, kv => kv.Value.AlbumId == SampleLibrary.AlbumId(1) && covers.LeasePixels.GetValueOrDefault(kv.Key) == sleevePixels);
+        Assert.Single(covers.Leases, kv => kv.Value == (SampleLibrary.AlbumId(1), CoverSize.Medium) && covers.LeasePixels.GetValueOrDefault(kv.Key) == labelPixels); // Now Playing's label
+    }
+
+    [Theory]
+    [InlineData(0, CoverSize.Large)]
+    [InlineData(128, CoverSize.Medium)]
+    [InlineData(256, CoverSize.Medium)]
+    [InlineData(720, CoverSize.Medium)]
+    [InlineData(721, CoverSize.Large)]
+    [InlineData(1024, CoverSize.Large)]
+    public void Deck_cover_size_picks_Medium_up_to_720_px_and_Large_only_above(int pixels, CoverSize expected)
+    {
+        Assert.Equal(expected, CoverService.SizeForDeck(pixels));
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------------
