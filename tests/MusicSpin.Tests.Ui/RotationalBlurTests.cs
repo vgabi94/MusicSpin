@@ -165,6 +165,24 @@ public sealed class RotationalBlurTests
     }
 
     [AvaloniaFact]
+    public void BlurredCover_and_RotationalBlur_preserve_red_and_blue_channels_across_platforms()
+    {
+        var blue = TestImages.Bitmap(TestImages.Png(64, 64, (_, _) => new SKColor(20, 40, 220)));
+
+        var backdrop = Assert.IsAssignableFrom<Bitmap>(BlurredCover.Make(blue, 32, 1.5));
+        var blurredLabel = Assert.IsAssignableFrom<Bitmap>(RotationalBlur.GetOrCreate(blue, 45));
+
+        foreach (var img in new[] { backdrop, blurredLabel })
+        {
+            using var png = new MemoryStream();
+            img.Save(png, new PngBitmapEncoderOptions());
+            using var decoded = SKBitmap.Decode(png.ToArray());
+            var c = decoded.GetPixel(decoded.Width / 2, decoded.Height / 2);
+            Assert.True(c.Blue > 200 && c.Red < 40, $"expected blue pixel without R/B channel swap, got {c}");
+        }
+    }
+
+    [AvaloniaFact]
     public void DiscShadow_does_not_rebuild_its_gradient_when_only_strength_changes_and_reuses_cached_blur_steps()
     {
         var shadow = new DiscShadow { Width = 200, Height = 200, Blur = 12, Strength = 0.4 };

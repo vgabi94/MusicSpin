@@ -53,8 +53,12 @@ public sealed class BlurredCover : IValueConverter
         var pixelSize = new PixelSize(pixels, pixels);
         var stride = pixels * 4;
         var raw = new byte[stride * pixels];
+        PixelFormat format;
+        AlphaFormat alpha;
         using (var rtb = new RenderTargetBitmap(pixelSize))
         {
+            format = rtb.Format ?? PixelFormat.Bgra8888;
+            alpha = rtb.AlphaFormat ?? AlphaFormat.Premul;
             using (var drawing = rtb.CreateDrawingContext())
             {
                 var side = Math.Min(size.Width, size.Height);
@@ -73,11 +77,13 @@ public sealed class BlurredCover : IValueConverter
             }
         }
 
-        var info = new SKImageInfo(pixels, pixels, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var colorType = format == PixelFormat.Rgba8888 ? SKColorType.Rgba8888 : SKColorType.Bgra8888;
+        var alphaType = alpha == AlphaFormat.Unpremul ? SKAlphaType.Unpremul : SKAlphaType.Premul;
+        var info = new SKImageInfo(pixels, pixels, colorType, alphaType);
         using var small = new SKBitmap(info);
         Marshal.Copy(raw, 0, small.GetPixels(), raw.Length);
 
-        var output = new WriteableBitmap(pixelSize, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        var output = new WriteableBitmap(pixelSize, new Vector(96, 96), format, alpha);
         using var fb = output.Lock();
         using var surface = SKSurface.Create(info, fb.Address, fb.RowBytes);
         if (surface is null)

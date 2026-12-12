@@ -93,7 +93,7 @@ public static class RotationalBlur
             entry.WarmingBucket = bucket;
         }
 
-        if (!TryExtractSquare(source, out var raw, out var target))
+        if (!TryExtractSquare(source, out var raw, out var target, out var format, out var alpha))
         {
             lock (entry)
             {
@@ -120,7 +120,7 @@ public static class RotationalBlur
             return;
         }
 
-        var bitmap = CreateWriteableBitmap(blurred, target, target);
+        var bitmap = CreateWriteableBitmap(blurred, target, target, format, alpha);
         lock (entry)
         {
             if (entry.Bucket != bucket || entry.Image is null)
@@ -239,10 +239,12 @@ public static class RotationalBlur
         return result;
     }
 
-    private static bool TryExtractSquare(IImage source, out byte[] raw, out int target)
+    private static bool TryExtractSquare(IImage source, out byte[] raw, out int target, out PixelFormat format, out AlphaFormat alpha)
     {
         raw = [];
         target = 0;
+        format = PixelFormat.Bgra8888;
+        alpha = AlphaFormat.Premul;
         var size = source.Size;
         if (size.Width <= 0 || size.Height <= 0)
         {
@@ -261,6 +263,8 @@ public static class RotationalBlur
         var pixelSize = new PixelSize(target, target);
         raw = new byte[target * target * 4];
         using var rtb = new RenderTargetBitmap(pixelSize);
+        format = rtb.Format ?? PixelFormat.Bgra8888;
+        alpha = rtb.AlphaFormat ?? AlphaFormat.Premul;
         using (var drawing = rtb.CreateDrawingContext())
         {
             var side = Math.Min(size.Width, size.Height);
@@ -283,18 +287,18 @@ public static class RotationalBlur
 
     private static WriteableBitmap? BuildBitmap(IImage source, double rpm)
     {
-        if (!TryExtractSquare(source, out var raw, out var target))
+        if (!TryExtractSquare(source, out var raw, out var target, out var format, out var alpha))
         {
             return null;
         }
 
         var blurred = BuildPixels(raw, target, target, rpm, out var outW, out var outH);
-        return blurred is null ? null : CreateWriteableBitmap(blurred, outW, outH);
+        return blurred is null ? null : CreateWriteableBitmap(blurred, outW, outH, format, alpha);
     }
 
-    private static WriteableBitmap CreateWriteableBitmap(byte[] pixels, int width, int height)
+    private static WriteableBitmap CreateWriteableBitmap(byte[] pixels, int width, int height, PixelFormat format, AlphaFormat alpha)
     {
-        var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        var bitmap = new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), format, alpha);
         using var fb = bitmap.Lock();
         var srcStride = width * 4;
         if (fb.RowBytes == srcStride)
