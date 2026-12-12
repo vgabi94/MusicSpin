@@ -257,6 +257,12 @@ public sealed partial class AlbumItemViewModel(AlbumSummary album, AlbumArt art)
     [ObservableProperty]
     public partial double DiscAngle { get; set; }
 
+    [ObservableProperty]
+    public partial double DiscSpinRpm { get; set; }
+
+    [ObservableProperty]
+    public partial double DiscTargetRpm { get; set; }
+
     private string? Year => Album.Year?.ToString(CultureInfo.InvariantCulture);
 
     private static string Join(string? a, string? b, string? c = null, string separator = " · ")
@@ -367,9 +373,22 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         ViewChoice = Views[0];
         _clock.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SpinClock.Angle) && _playing is { } playing)
+            if (_playing is not { } playing)
+            {
+                return;
+            }
+
+            if (e.PropertyName == nameof(SpinClock.Angle))
             {
                 playing.DiscAngle = ShownDiscAngle(); // unchanged at 0 off the shelf: nothing raised
+            }
+            else if (e.PropertyName == nameof(SpinClock.CurrentRpm))
+            {
+                playing.DiscSpinRpm = ShownDiscSpinRpm();
+            }
+            else if (e.PropertyName == nameof(SpinClock.Rpm))
+            {
+                playing.DiscTargetRpm = ShownDiscTargetRpm();
             }
         };
         _player.PropertyChanged += OnPlayerChanged;
@@ -629,7 +648,11 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
 
     private void OnViewChoiceChanged()
     {
-        _playing?.DiscAngle = ShownDiscAngle();
+        if (_playing is { } playing)
+        {
+            SyncPlayingDisc(playing);
+        }
+
         LayOut();
     }
 
@@ -813,6 +836,8 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         {
             old.IsPlaying = old.ShowsPause = false;
             old.DiscAngle = 0;
+            old.DiscSpinRpm = 0;
+            old.DiscTargetRpm = 0;
         }
 
         _playing = PlayingAlbumId is { } id ? _all.FirstOrDefault(a => a.Album.Id == id) : null;
@@ -820,12 +845,23 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         {
             now.IsPlaying = true;
             now.ShowsPause = _player.IsPlaying;
-            now.DiscAngle = ShownDiscAngle();
+            SyncPlayingDisc(now);
         }
+    }
+
+    private void SyncPlayingDisc(AlbumItemViewModel playing)
+    {
+        playing.DiscAngle = ShownDiscAngle();
+        playing.DiscSpinRpm = ShownDiscSpinRpm();
+        playing.DiscTargetRpm = ShownDiscTargetRpm();
     }
 
     /// <summary>The loaded album's record angle: turning with the clock on the shelf only (<see cref="AlbumItemViewModel.DiscAngle"/>).</summary>
     private double ShownDiscAngle() => IsShelf ? _clock.Angle : 0;
+
+    private double ShownDiscSpinRpm() => IsShelf ? _clock.CurrentRpm : 0;
+
+    private double ShownDiscTargetRpm() => IsShelf ? _clock.Rpm : 0;
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
     {

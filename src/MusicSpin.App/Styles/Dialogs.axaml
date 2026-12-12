@@ -138,16 +138,19 @@
     <Style Selector="Border.settingRow.tall">
         <Setter Property="Padding" Value="{StaticResource SettingRowTallPadding}" />
     </Style>
-    <Style Selector="Border.settingRow > Grid">
+    <Style Selector="Border.settingRow > Grid, StackPanel.speedRow > Grid">
         <Setter Property="ColumnSpacing" Value="{StaticResource SettingRowGap}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="Border.settingRow > Grid > TextBlock, Border.settingRow > Grid > StackPanel > TextBlock">
+    <Style Selector="Border.settingRow > Grid > TextBlock, Border.settingRow > Grid > StackPanel > TextBlock, StackPanel.speedRow > Grid > TextBlock">
         <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
         <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
     </Style>
-    <Style Selector="Border.settingRow > Grid > TextBlock, Border.settingRow > Grid > StackPanel">
+    <Style Selector="Border.settingRow > Grid > TextBlock, Border.settingRow > Grid > StackPanel, StackPanel.speedRow > Grid > TextBlock">
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.speedRow">
+        <Setter Property="Spacing" Value="{StaticResource SpeedRowSpacing}" />
     </Style>
     <Style Selector="Border.settingRow TextBlock.settingNote">
         <Setter Property="Margin" Value="{StaticResource SettingNoteMargin}" />

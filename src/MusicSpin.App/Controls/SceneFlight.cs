@@ -72,6 +72,10 @@ public sealed class SceneFlight : TemplatedControl
 
     public static readonly StyledProperty<double> AngleProperty = AvaloniaProperty.Register<SceneFlight, double>(nameof(Angle));
 
+    public static readonly StyledProperty<double> SpinRpmProperty = AvaloniaProperty.Register<SceneFlight, double>(nameof(SpinRpm));
+
+    public static readonly StyledProperty<double> TargetRpmProperty = AvaloniaProperty.Register<SceneFlight, double>(nameof(TargetRpm));
+
     private readonly MatrixTransform _packMove = new();
     private readonly MatrixTransform _recordMove = new();
     private readonly MatrixTransform _shadowMove = new();
@@ -127,6 +131,18 @@ public sealed class SceneFlight : TemplatedControl
     {
         get => GetValue(AngleProperty);
         set => SetValue(AngleProperty, value);
+    }
+
+    public double SpinRpm
+    {
+        get => GetValue(SpinRpmProperty);
+        set => SetValue(SpinRpmProperty, value);
+    }
+
+    public double TargetRpm
+    {
+        get => GetValue(TargetRpmProperty);
+        set => SetValue(TargetRpmProperty, value);
     }
 
     /// <summary>The travelling sleeve (PART_Sleeve).</summary>

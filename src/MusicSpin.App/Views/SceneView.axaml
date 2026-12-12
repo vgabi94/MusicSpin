@@ -16,5 +16,7 @@
                           Landing="{Binding Scene.Landing}"
                           Cover="{Binding Scene.Cover}"
                           Title="{Binding NowPlaying.Title}"
-                          Angle="{Binding SpinClock.Angle}" />
+                          Angle="{Binding SpinClock.Angle}"
+                          SpinRpm="{Binding SpinClock.CurrentRpm}"
+                          TargetRpm="{Binding SpinClock.Rpm}" />
 </UserControl>

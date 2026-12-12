@@ -3,17 +3,24 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Rendering.Composition;
+using MusicSpin.App.Theming;
 
 namespace MusicSpin.App.Controls;
 
 /// <summary>
 /// A record (mockup: "Vinyl"): a black disc with grooves, the album cover as the centre label, the spindle hole, and a
 /// light reflection that stays still while the disc turns. The disc is a child rotated by a render transform, so turning
-/// it doesn't redraw it. Colours and proportions are styled properties set in Styles/Artwork.axaml.
+/// it doesn't redraw it. Above <see cref="RotationalBlur.MinBlurRpm"/> a precomputed rotationally blurred label fades in
+/// on its own composition visual, adding human-eye motion blur with zero per-frame redraws. Colours and proportions are
+/// styled properties set in Styles/Artwork.axaml.
 /// </summary>
 public sealed class VinylView : Control
 {
     public static readonly StyledProperty<double> AngleProperty = AvaloniaProperty.Register<VinylView, double>(nameof(Angle));
+
+    public static readonly StyledProperty<double> SpinRpmProperty = AvaloniaProperty.Register<VinylView, double>(nameof(SpinRpm));
+
+    public static readonly StyledProperty<double> TargetRpmProperty = AvaloniaProperty.Register<VinylView, double>(nameof(TargetRpm));
 
     public static readonly StyledProperty<IImage?> LabelProperty = AvaloniaProperty.Register<VinylView, IImage?>(nameof(Label));
 
@@ -51,19 +58,36 @@ public sealed class VinylView : Control
 
     private readonly Grooves _grooves;
     private readonly Disc _disc;
+    private readonly Disc _blurredDisc;
     private readonly Sheen _sheen;
 
     static VinylView()
     {
         AffectsRender<VinylView>(SheenColorProperty);
         AffectsArrange<VinylView>(LabelScaleProperty);
-        AngleProperty.Changed.AddClassHandler<VinylView>((v, _) => v._disc.Turn(v.Angle));
-        IsSpinHeldProperty.Changed.AddClassHandler<VinylView>((v, _) => v._disc.SetHeld(GetIsSpinHeld(v)));
+        AngleProperty.Changed.AddClassHandler<VinylView>((v, _) =>
+        {
+            v._disc.Turn(v.Angle);
+            v._blurredDisc.Turn(v.Angle);
+        });
+        SpinRpmProperty.Changed.AddClassHandler<VinylView>((v, _) => v.UpdateBlurOpacity());
+        TargetRpmProperty.Changed.AddClassHandler<VinylView>((v, _) =>
+        {
+            v._blurredDisc.SetBlurBucket(RotationalBlur.RpmBucket(v.TargetRpm));
+            v.UpdateBlurOpacity();
+        });
+        IsSpinHeldProperty.Changed.AddClassHandler<VinylView>((v, _) =>
+        {
+            var held = GetIsSpinHeld(v);
+            v._disc.SetHeld(held);
+            v._blurredDisc.SetHeld(held);
+        });
         // Each part's image is drawn again only when something it draws changes.
         ImageScaleProperty.Changed.AddClassHandler<VinylView>((v, _) =>
         {
             v._grooves.Redraw();
             v._disc.Redraw();
+            v._blurredDisc.RedrawIfActive();
         });
         foreach (var property in new AvaloniaProperty[] { DiscBrushProperty, GrooveBrushProperty, EdgeBrushProperty, LabelScaleProperty, GroovePitchProperty })
         {
@@ -75,7 +99,11 @@ public sealed class VinylView : Control
                      LabelProperty, LabelFallbackBrushProperty, LabelRimBrushProperty, LabelScaleProperty, HoleBrushProperty, HoleRimBrushProperty, HoleScaleProperty,
                  })
         {
-            property.Changed.AddClassHandler<VinylView>((v, _) => v._disc.Redraw());
+            property.Changed.AddClassHandler<VinylView>((v, _) =>
+            {
+                v._disc.Redraw();
+                v._blurredDisc.RedrawIfActive();
+            });
         }
 
         SheenColorProperty.Changed.AddClassHandler<VinylView>((v, _) => v._sheen.InvalidateVisual());
@@ -84,10 +112,12 @@ public sealed class VinylView : Control
     public VinylView()
     {
         _grooves = new Grooves(this);
-        _disc = new Disc(this);
+        _disc = new Disc(this, blurred: false);
+        _blurredDisc = new Disc(this, blurred: true);
         _sheen = new Sheen(this);
         VisualChildren.Add(_grooves);
         VisualChildren.Add(_disc);
+        VisualChildren.Add(_blurredDisc);
         VisualChildren.Add(_sheen);
     }
 
@@ -96,6 +126,20 @@ public sealed class VinylView : Control
     {
         get => GetValue(AngleProperty);
         set => SetValue(AngleProperty, value);
+    }
+
+    /// <summary>The platter's live speed in rpm (ramps rotational blur opacity smoothly on spin-up and coast-down).</summary>
+    public double SpinRpm
+    {
+        get => GetValue(SpinRpmProperty);
+        set => SetValue(SpinRpmProperty, value);
+    }
+
+    /// <summary>The target speed in rpm (selects the precomputed rotational blur bucket once per speed setting).</summary>
+    public double TargetRpm
+    {
+        get => GetValue(TargetRpmProperty);
+        set => SetValue(TargetRpmProperty, value);
     }
 
     public IImage? Label
@@ -199,14 +243,20 @@ public sealed class VinylView : Control
     /// <summary>The disc's rotation as rendered (tests check that discs of the playing album agree).</summary>
     public double RenderedAngle => _disc.RenderedAngle;
 
+    /// <summary>The blurred label layer's rendered opacity (0..1; tests check rotational blur fades cleanly).</summary>
+    public double RenderedBlurOpacity => _blurredDisc.RenderedOpacity;
+
     /// <summary>How often the record's drawing was recorded, its grooves and its label (turning mustn't: tests count).</summary>
-    internal int DiscRenders => _grooves.Renders + _disc.Renders;
+    internal int DiscRenders => _grooves.Renders + _disc.Renders + _blurredDisc.Renders;
 
     /// <summary>How often the still part's image (disc, grooves) was drawn: only when it changes or shows at another size.</summary>
     internal int GrooveImages => _grooves.Images;
 
     /// <summary>How often the turning part's image (label, hole) was drawn: only when it changes or shows at another size.</summary>
     internal int LabelImages => _disc.Images;
+
+    /// <summary>How often the blurred label layer's image was drawn: once per cover and blur bucket, never per frame.</summary>
+    internal int BlurImages => _blurredDisc.Images;
 
     protected override Size ArrangeOverride(Size finalSize)
     {
@@ -215,7 +265,9 @@ public sealed class VinylView : Control
         _grooves.Arrange(rect);
         // Tight to the centre label (+2 units per side for the 1 px rim stroke) so spinning doesn't dirty the whole platter or arm.
         var discSide = LabelScale > 0 ? Math.Min(side, (side * LabelScale) + 4) : 0;
-        _disc.Arrange(new Rect((finalSize.Width - discSide) / 2, (finalSize.Height - discSide) / 2, discSide, discSide));
+        var discRect = new Rect((finalSize.Width - discSide) / 2, (finalSize.Height - discSide) / 2, discSide, discSide);
+        _disc.Arrange(discRect);
+        _blurredDisc.Arrange(discRect);
         _sheen.Arrange(rect);
         return finalSize;
     }
@@ -224,9 +276,12 @@ public sealed class VinylView : Control
     {
         _grooves.Measure(availableSize);
         _disc.Measure(availableSize);
+        _blurredDisc.Measure(availableSize);
         _sheen.Measure(availableSize);
         return default;
     }
+
+    private void UpdateBlurOpacity() => _blurredDisc.SetBlurOpacity(RotationalBlur.Opacity(SpinRpm, TargetRpm));
 
     /// <summary>
     /// A part of the record drawn once into an image as large as it shows on screen, and that image drawn after: a frame
@@ -297,14 +352,19 @@ public sealed class VinylView : Control
             }
         }
 
+        protected bool HasImage => _image is not null;
+
+        protected virtual bool HasContent => true;
+
         public override void Render(DrawingContext context)
         {
-            Renders++;
             var side = Bounds.Width;
-            if (side <= 0)
+            if (!HasContent || side <= 0)
             {
                 return;
             }
+
+            Renders++;
 
             if (_image is null)
             {
@@ -377,18 +437,27 @@ public sealed class VinylView : Control
     /// </summary>
     private sealed class Disc : CachedPart
     {
+        private readonly bool _blurred;
         private double _angle;
+        private double _blurOpacity;
+        private int? _blurBucket;
         private bool _held;
         private bool _applied;
 
-        public Disc(VinylView owner) : base(owner)
+        public Disc(VinylView owner, bool blurred) : base(owner)
         {
+            _blurred = blurred;
             // Keep exact sub-unit centring inside VinylView so KitDeckView's scaling doesn't shift the label by half a pixel.
             UseLayoutRounding = false;
         }
 
+        protected override bool HasContent => !_blurred || (_blurBucket is not null && Owner.Label is not null);
+
         /// <summary>The angle the composition visual turns the label by, in degrees.</summary>
         public double RenderedAngle { get; private set; }
+
+        /// <summary>The opacity applied on the composition visual (always 1 for the crisp label; 0..1 for the blurred layer).</summary>
+        public double RenderedOpacity { get; private set; }
 
         /// <summary>Turns the label to <paramref name="degrees"/> on its composition visual (no new drawing).</summary>
         public void Turn(double degrees)
@@ -400,7 +469,43 @@ public sealed class VinylView : Control
             }
         }
 
-        /// <summary>Freezes rotation while held (a cached panel moving), and catches up as soon as it is released.</summary>
+        /// <summary>Updates the rotational blur bucket; redraws only when the bucket actually changes.</summary>
+        public void SetBlurBucket(int? bucket)
+        {
+            if (_blurBucket == bucket)
+            {
+                return;
+            }
+
+            _blurBucket = bucket;
+            Redraw();
+        }
+
+        /// <summary>Redraws only when this layer currently has blur content or a stale cached image to clear.</summary>
+        public void RedrawIfActive()
+        {
+            if (HasContent || HasImage)
+            {
+                Redraw();
+            }
+        }
+
+        /// <summary>Updates the blurred layer's compositor opacity without redrawing.</summary>
+        public void SetBlurOpacity(double opacity)
+        {
+            if (!_blurred)
+            {
+                return;
+            }
+
+            _blurOpacity = opacity;
+            if (!_held)
+            {
+                Apply();
+            }
+        }
+
+        /// <summary>Freezes rotation and blur fade while held (a cached panel moving), and catches up as soon as it is released.</summary>
         public void SetHeld(bool held)
         {
             if (_held == held)
@@ -448,9 +553,12 @@ public sealed class VinylView : Control
             var recordR = Math.Min(Owner.Bounds.Width, Owner.Bounds.Height) / 2;
             var labelR = recordR * Owner.LabelScale;
             var label = new Rect(r - labelR, r - labelR, labelR * 2, labelR * 2);
+            var image = _blurred && _blurBucket is { } bucket
+                ? RotationalBlur.GetOrCreate(Owner.Label, bucket)
+                : Owner.Label;
             using (context.PushGeometryClip(new EllipseGeometry(label)))
             {
-                if (Owner.Label is { } image)
+                if (image is not null)
                 {
                     context.DrawImage(image, Fill(image.Size), label);
                 }
@@ -485,7 +593,14 @@ public sealed class VinylView : Control
                     visual.RotationAngle = radians;
                 }
 
+                var opacity = _blurred ? (float)_blurOpacity : 1f;
+                if (visual.Opacity != opacity)
+                {
+                    visual.Opacity = opacity;
+                }
+
                 RenderedAngle = _angle;
+                RenderedOpacity = opacity;
                 _applied = true;
             }
         }

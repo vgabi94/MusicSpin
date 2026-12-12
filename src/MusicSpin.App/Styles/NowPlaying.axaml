@@ -30,6 +30,8 @@
                                                     Classes="deckRecord"
                                                     Label="{TemplateBinding Label}"
                                                     Angle="{TemplateBinding Angle}"
+                                                    SpinRpm="{TemplateBinding SpinRpm}"
+                                                    TargetRpm="{TemplateBinding Speed}"
                                                     IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                                 <Ellipse Name="PART_Led" Classes="led" />
                                 <!-- Cut into the plinth: its lower wall catches the light, its upper wall is in shade. -->
@@ -174,6 +176,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Cover}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding TargetRpm}"
                                                 HorizontalAlignment="Left"
                                                 VerticalAlignment="Top" />
                             <controls:CoverView Name="PART_Sleeve" Source="{TemplateBinding Cover}" Title="{TemplateBinding Title}" />

@@ -85,17 +85,17 @@ public sealed record AppSettings
     /// </summary>
     public bool VolumeInDecibels { get; init; }
 
-    /// <summary>The record speed a new settings file starts with: 16⅔ rpm.</summary>
-    public const double DefaultRecordSpeedRpm = 16.667;
+    /// <summary>The slowest record speed in Settings (1 rpm).</summary>
+    public const double MinRecordSpeedRpm = 1;
 
-    /// <summary>How fast the records in the app turn: 16.667 (the default), 33.333 or 45 rpm.</summary>
+    /// <summary>The fastest record speed in Settings (78 rpm).</summary>
+    public const double MaxRecordSpeedRpm = 78;
+
+    /// <summary>The record speed a new settings file starts with: 33⅓ rpm.</summary>
+    public const double DefaultRecordSpeedRpm = 33.333;
+
+    /// <summary>How fast the records in the app turn, in rpm: 1..78, 33.333 by default.</summary>
     public double RecordSpeedRpm { get; init; } = DefaultRecordSpeedRpm;
-
-    /// <summary>
-    /// How fast the records look as they turn, in percent of <see cref="RecordSpeedRpm"/>: 10..100, 100 by default (the
-    /// true speed). Only the animation changes; a deck's readout still shows the speed.
-    /// </summary>
-    public double SpinScale { get; init; } = 100;
 
     /// <summary>The turntable design in Now Playing: "classic" (the default) or another design's id.</summary>
     public string TurntableDesign { get; init; } = "classic";

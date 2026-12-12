@@ -26,6 +26,8 @@ public sealed class DeckHost : Control
 
     public static readonly StyledProperty<double> AngleProperty = DeckView.AngleProperty.AddOwner<DeckHost>();
 
+    public static readonly StyledProperty<double> SpinRpmProperty = DeckView.SpinRpmProperty.AddOwner<DeckHost>();
+
     public static readonly StyledProperty<ArmState> ArmProperty = DeckView.ArmProperty.AddOwner<DeckHost>();
 
     public static readonly StyledProperty<bool> IsSpinningProperty = DeckView.IsSpinningProperty.AddOwner<DeckHost>();
@@ -86,6 +88,12 @@ public sealed class DeckHost : Control
     {
         get => GetValue(AngleProperty);
         set => SetValue(AngleProperty, value);
+    }
+
+    public double SpinRpm
+    {
+        get => GetValue(SpinRpmProperty);
+        set => SetValue(SpinRpmProperty, value);
     }
 
     public ArmState Arm
@@ -225,6 +233,7 @@ public sealed class DeckHost : Control
             deck.DataContext = Design;
             deck.Bind(DeckView.LabelProperty, this.GetObservable(LabelProperty));
             deck.Bind(DeckView.AngleProperty, this.GetObservable(AngleProperty));
+            deck.Bind(DeckView.SpinRpmProperty, this.GetObservable(SpinRpmProperty));
             deck.Bind(DeckView.ArmProperty, this.GetObservable(ArmProperty));
             deck.Bind(DeckView.IsSpinningProperty, this.GetObservable(IsSpinningProperty));
             deck.Bind(DeckView.IsEmptyProperty, this.GetObservable(IsEmptyProperty));

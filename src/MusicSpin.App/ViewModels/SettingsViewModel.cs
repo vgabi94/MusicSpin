@@ -17,8 +17,8 @@ public sealed record Choice<T>(string Label, T Value) : Choice(Label);
 
 /// <summary>
 /// The Settings dialog (the player bar's cog). Every setting applies at once and is saved to <c>settings.json</c>; there
-/// is no Save button. The theme and Motion go to <see cref="IAppearance"/>, the speed, Motion and the
-/// visual spin to the spin clock; the design, tilt and depth are read by Now Playing and the shelf.
+/// is no Save button. The theme and Motion go to <see cref="IAppearance"/>, the speed and Motion to the spin clock; the
+/// design, tilt and depth are read by Now Playing and the shelf.
 /// </summary>
 public sealed partial class SettingsViewModel : LayerViewModel
 {
@@ -26,8 +26,8 @@ public sealed partial class SettingsViewModel : LayerViewModel
     public const double MaxTilt = 80;
     public const double MinDepth = 0;
     public const double MaxDepth = 100;
-    public const double MinSpinScale = 10;
-    public const double MaxSpinScale = 100;
+    public const double MinRecordSpeed = AppSettings.MinRecordSpeedRpm;
+    public const double MaxRecordSpeed = AppSettings.MaxRecordSpeedRpm;
 
     /// <summary>The sliders' arrow-key step, and the wheel's.</summary>
     public const double SliderStep = 1;
@@ -40,9 +40,10 @@ public sealed partial class SettingsViewModel : LayerViewModel
     private readonly SpinClock _spinClock;
     private readonly Notices _notices;
     private readonly bool _ready;
+    private Choice<double>? _speedChoice;
     private bool _tiltPending;
     private bool _depthPending;
-    private bool _spinScalePending;
+    private bool _speedPending;
 
     /// <param name="library">Settings › Library (#31); none in tests of the other sections.</param>
     /// <param name="audio">Settings › Audio (#32); none in tests of the other sections.</param>
@@ -66,8 +67,7 @@ public sealed partial class SettingsViewModel : LayerViewModel
         ThemeChoice = Pick(Themes, Appearance.ParseTheme(current.Theme));
         MotionChoice = Pick(Motions, MotionModes.Parse(current.Motion));
         VinylTransition = current.VinylTransition;
-        SpeedChoice = PickSpeed(current.RecordSpeedRpm);
-        SpinScale = Whole(current.SpinScale, MinSpinScale, MaxSpinScale, defaults.SpinScale);
+        RecordSpeed = ClampSpeed(current.RecordSpeedRpm, defaults.RecordSpeedRpm);
         Design = DeckDesigns.Parse(current.TurntableDesign);
         ShelfTilt = Whole(current.ShelfTilt, MinTilt, MaxTilt, defaults.ShelfTilt);
         ShelfDepth = Whole(current.ShelfDepth, MinDepth, MaxDepth, defaults.ShelfDepth);
@@ -127,8 +127,9 @@ public sealed partial class SettingsViewModel : LayerViewModel
     public IReadOnlyList<Choice<MotionMode>> Motions { get; } =
         [new("Smooth", MotionMode.Smooth), new("Fast", MotionMode.Fast), new("None", MotionMode.None)];
 
-    /// <summary>Records turn at 33⅓, 45 or 16⅔ rpm (the default).</summary>
-    public IReadOnlyList<Choice<double>> Speeds { get; } = [new("33⅓", 33.333), new("45", 45), new("16⅔", 16.667)];
+    /// <summary>Classic vinyl speed presets: 16⅔, 33⅓ (the default), 45 and 78 rpm.</summary>
+    public IReadOnlyList<Choice<double>> Speeds { get; } =
+        [new("16⅔", 16.667), new("33⅓", 33.333), new("45", 45), new("78", 78)];
 
     public IReadOnlyList<DeckDesign> Designs { get; } = DeckDesigns.All;
 
@@ -165,19 +166,19 @@ public sealed partial class SettingsViewModel : LayerViewModel
         }
     } = null!;
 
-    public Choice<double> SpeedChoice
+    /// <summary>The vinyl preset matching <see cref="RecordSpeed"/>, or null at a custom speed.</summary>
+    public Choice<double>? SpeedChoice
     {
-        get;
+        get => _speedChoice;
         set
         {
-            if (Change(ref field, value))
+            // A list box clears its selection when its page goes away; ignore null from the UI.
+            if (value is not null && !Equals(_speedChoice, value))
             {
-                _spinClock.Rpm = value.Value;
-                OnPropertyChanged(nameof(RecordSpeed));
-                Save(s => s with { RecordSpeedRpm = value.Value });
+                SetRecordSpeed(value.Value);
             }
         }
-    } = null!;
+    }
 
     /// <summary>The turntable in Now Playing.</summary>
     public DeckDesign Design
@@ -202,13 +203,10 @@ public sealed partial class SettingsViewModel : LayerViewModel
     [NotifyPropertyChangedFor(nameof(ShelfDepthText))]
     public partial double ShelfDepth { get; private set; }
 
-    /// <summary>
-    /// How fast the records look as they turn, in percent of the speed: 10..100 (the true speed). Only the spin changes;
-    /// the speed itself, and a deck's readout of it, stay.
-    /// </summary>
+    /// <summary>How fast the records turn, in rpm: 1..78 (33⅓ by default).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SpinScaleText))]
-    public partial double SpinScale { get; private set; }
+    [NotifyPropertyChangedFor(nameof(RecordSpeedText))]
+    public partial double RecordSpeed { get; private set; }
 
     public AppTheme Theme => ThemeChoice.Value;
 
@@ -225,10 +223,8 @@ public sealed partial class SettingsViewModel : LayerViewModel
 
     partial void OnVinylTransitionChanged(bool value) => Save(s => s with { VinylTransition = value });
 
-    public const string SpinScaleNote = "Slows the spin, not the speed";
-
-    /// <summary>33.333, 45 or 16.667 rpm.</summary>
-    public double RecordSpeed => SpeedChoice.Value;
+    /// <summary>"33.3 rpm", "45 rpm".</summary>
+    public string RecordSpeedText => string.Create(CultureInfo.InvariantCulture, $"{RecordSpeed:0.#} rpm");
 
     /// <summary>"58°".</summary>
     public string ShelfTiltText => string.Create(CultureInfo.InvariantCulture, $"{ShelfTilt:0}°");
@@ -236,18 +232,15 @@ public sealed partial class SettingsViewModel : LayerViewModel
     /// <summary>"40".</summary>
     public string ShelfDepthText => ShelfDepth.ToString("0", CultureInfo.InvariantCulture);
 
-    /// <summary>"100%".</summary>
-    public string SpinScaleText => string.Create(CultureInfo.InvariantCulture, $"{SpinScale:0}%");
-
     [RelayCommand]
     public void SetTheme(AppTheme theme) => ThemeChoice = Pick(Themes, theme);
 
     [RelayCommand]
     public void SetMotion(MotionMode motion) => MotionChoice = Pick(Motions, motion);
 
-    /// <summary>33.333, 45 or 16.667; other speeds fall back to 16⅔ (the default).</summary>
+    /// <summary>Sets the record speed in rpm (1..78); non-finite values keep the current speed.</summary>
     [RelayCommand]
-    public void SetRecordSpeed(double rpm) => SpeedChoice = PickSpeed(rpm);
+    public void SetRecordSpeed(double rpm) => RecordSpeed = ClampSpeed(rpm, RecordSpeed);
 
     /// <summary>The tilt slider: whole degrees, 20..80.</summary>
     [RelayCommand]
@@ -256,10 +249,6 @@ public sealed partial class SettingsViewModel : LayerViewModel
     /// <summary>The depth slider: whole numbers, 0..100.</summary>
     [RelayCommand]
     public void SetShelfDepth(double depth) => ShelfDepth = Whole(depth, MinDepth, MaxDepth, ShelfDepth);
-
-    /// <summary>The visual spin slider: whole percent, 10..100.</summary>
-    [RelayCommand]
-    public void SetSpinScale(double percent) => SpinScale = Whole(percent, MinSpinScale, MaxSpinScale, SpinScale);
 
     /// <summary>
     /// The tilt bar's value while it is dragged, null otherwise (the bar sets it). A drag applies every step at once but
@@ -272,27 +261,27 @@ public sealed partial class SettingsViewModel : LayerViewModel
     [ObservableProperty]
     public partial double? DepthScrub { get; set; }
 
-    /// <summary>The visual spin bar's value while it is dragged (see <see cref="TiltScrub"/>).</summary>
+    /// <summary>The speed bar's value while it is dragged (see <see cref="TiltScrub"/>).</summary>
     [ObservableProperty]
-    public partial double? SpinScaleScrub { get; set; }
+    public partial double? SpeedScrub { get; set; }
 
     /// <summary>
-    /// Saves a slider value a drag left unsaved (the dialog or the window closing mid-drag): the shelf's, the visual
-    /// spin's or the equalizer's. Nothing else is ever pending.
+    /// Saves a slider value a drag left unsaved (the dialog or the window closing mid-drag): the shelf's, the speed's or
+    /// the equalizer's. Nothing else is ever pending.
     /// </summary>
     public void SavePending()
     {
         Audio?.Equalizer.SavePending();
-        if (_tiltPending || _depthPending || _spinScalePending)
+        if (_tiltPending || _depthPending || _speedPending)
         {
-            var (tilt, depth, spin) = (ShelfTilt, ShelfDepth, SpinScale);
-            var (saveTilt, saveDepth, saveSpin) = (_tiltPending, _depthPending, _spinScalePending);
-            _tiltPending = _depthPending = _spinScalePending = false;
+            var (tilt, depth, speed) = (ShelfTilt, ShelfDepth, RecordSpeed);
+            var (saveTilt, saveDepth, saveSpeed) = (_tiltPending, _depthPending, _speedPending);
+            _tiltPending = _depthPending = _speedPending = false;
             Save(s => s with
             {
                 ShelfTilt = saveTilt ? tilt : s.ShelfTilt,
                 ShelfDepth = saveDepth ? depth : s.ShelfDepth,
-                SpinScale = saveSpin ? spin : s.SpinScale,
+                RecordSpeedRpm = saveSpeed ? speed : s.RecordSpeedRpm,
             });
         }
     }
@@ -301,12 +290,19 @@ public sealed partial class SettingsViewModel : LayerViewModel
 
     partial void OnDepthScrubChanged(double? value) => SaveUnlessDragging();
 
-    partial void OnSpinScaleScrubChanged(double? value) => SaveUnlessDragging();
+    partial void OnSpeedScrubChanged(double? value) => SaveUnlessDragging();
 
-    partial void OnSpinScaleChanged(double value)
+    partial void OnRecordSpeedChanged(double value)
     {
-        _spinClock.Scale = value / 100;
-        _spinScalePending = _ready;
+        _spinClock.Rpm = value;
+        var matched = MatchPreset(value);
+        if (!Equals(_speedChoice, matched))
+        {
+            _speedChoice = matched;
+            OnPropertyChanged(nameof(SpeedChoice));
+        }
+
+        _speedPending = _ready;
         SaveUnlessDragging();
     }
 
@@ -325,14 +321,30 @@ public sealed partial class SettingsViewModel : LayerViewModel
     /// <summary>A key, the wheel or a click is one step: saved at once. A drag's steps wait for it to end (latest wins).</summary>
     private void SaveUnlessDragging()
     {
-        if (TiltScrub is null && DepthScrub is null && SpinScaleScrub is null)
+        if (TiltScrub is null && DepthScrub is null && SpeedScrub is null)
         {
             SavePending();
         }
     }
 
-    private Choice<double> PickSpeed(double rpm)
-        => Speeds.FirstOrDefault(c => c.Value == rpm) ?? Speeds.First(c => c.Value == AppSettings.DefaultRecordSpeedRpm);
+    private Choice<double>? MatchPreset(double rpm)
+        => Speeds.FirstOrDefault(c => Math.Abs(c.Value - rpm) < 0.05);
+
+    private double ClampSpeed(double rpm, double fallback)
+    {
+        if (!double.IsFinite(rpm))
+        {
+            return fallback;
+        }
+
+        var clamped = Math.Clamp(rpm, MinRecordSpeed, MaxRecordSpeed);
+        if (MatchPreset(clamped) is { } preset)
+        {
+            return preset.Value;
+        }
+
+        return Math.Round(clamped, 1);
+    }
 
     private static Choice<T> Pick<T>(IReadOnlyList<Choice<T>> choices, T value)
         => choices.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value)) ?? choices[0];

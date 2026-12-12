@@ -154,6 +154,8 @@
                                                               Title="{Binding Title}"
                                                               Artist="{Binding Artist}"
                                                               DiscAngle="{Binding DiscAngle}"
+                                                              DiscSpinRpm="{Binding DiscSpinRpm}"
+                                                              DiscTargetRpm="{Binding DiscTargetRpm}"
                                                               Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).OpenAlbumCommand}"
                                                               CommandParameter="{Binding}"
                                                               AutomationProperties.Name="{Binding Name}" />

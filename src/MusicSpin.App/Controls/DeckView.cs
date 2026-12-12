@@ -40,6 +40,8 @@ public abstract class DeckView : TemplatedControl
 
     public static readonly StyledProperty<double> AngleProperty = AvaloniaProperty.Register<DeckView, double>(nameof(Angle));
 
+    public static readonly StyledProperty<double> SpinRpmProperty = AvaloniaProperty.Register<DeckView, double>(nameof(SpinRpm));
+
     public static readonly StyledProperty<ArmState> ArmProperty = AvaloniaProperty.Register<DeckView, ArmState>(nameof(Arm));
 
     public static readonly StyledProperty<bool> IsSpinningProperty = AvaloniaProperty.Register<DeckView, bool>(nameof(IsSpinning));
@@ -68,6 +70,13 @@ public abstract class DeckView : TemplatedControl
     {
         get => GetValue(AngleProperty);
         set => SetValue(AngleProperty, value);
+    }
+
+    /// <summary>The platter's live speed in rpm (drives rotational motion blur on the record label).</summary>
+    public double SpinRpm
+    {
+        get => GetValue(SpinRpmProperty);
+        set => SetValue(SpinRpmProperty, value);
     }
 
     public ArmState Arm

@@ -22,7 +22,11 @@
                         ToolTip.Tip="Open Now Playing"
                         AutomationProperties.Name="Open Now Playing">
                     <Panel Name="Mini" Classes="sleeve mini" Classes.playing="{Binding Player.IsPlaying}">
-                        <controls:VinylView Name="MiniVinyl" Label="{Binding PlayingCover}" Angle="{Binding SpinClock.Angle}" />
+                        <controls:VinylView Name="MiniVinyl"
+                                            Label="{Binding PlayingCover}"
+                                            Angle="{Binding SpinClock.Angle}"
+                                            SpinRpm="{Binding SpinClock.CurrentRpm}"
+                                            TargetRpm="{Binding SpinClock.Rpm}" />
                         <controls:CoverView Name="MiniCover" Source="{Binding PlayingCover}" Title="{Binding Player.Album}" Artist="{Binding Player.Artist}" />
                     </Panel>
                 </Button>

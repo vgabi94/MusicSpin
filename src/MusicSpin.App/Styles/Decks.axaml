@@ -119,6 +119,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Label}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding Speed}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
                                 <Panel Name="PART_ArmShadow" Classes="armShadow">
@@ -213,6 +215,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Label}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding Speed}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
                                 <Panel Name="PART_ArmShadow" Classes="armShadow">
@@ -335,6 +339,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Label}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding Speed}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
                                 <Panel Name="PART_ArmShadow" Classes="armShadow">
@@ -515,6 +521,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Label}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding Speed}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
                                 <Panel Name="PART_ArmShadow" Classes="armShadow">
@@ -616,6 +624,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Label}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding Speed}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <!-- The rails and the housing, over the record; the line on the housing lit while playing. -->
                             <controls:SvgShadow Classes="plate railsShadow soft" Path="avares://MusicSpin/Assets/Decks/linear-rails.svg" />
@@ -744,6 +754,8 @@
                             <controls:VinylView Name="PART_Record"
                                                 Label="{TemplateBinding Label}"
                                                 Angle="{TemplateBinding Angle}"
+                                                SpinRpm="{TemplateBinding SpinRpm}"
+                                                TargetRpm="{TemplateBinding Speed}"
                                                 IsVisible="{TemplateBinding IsEmpty, Converter={x:Static BoolConverters.Not}}" />
                             <Panel Name="PART_Arm" Classes="arm">
                                 <Panel Name="PART_ArmShadow" Classes="armShadow">
