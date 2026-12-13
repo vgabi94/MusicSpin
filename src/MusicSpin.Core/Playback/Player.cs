@@ -35,7 +35,7 @@ public sealed class Player : IPlayer
     private IAudioOutput? _output;
     private PlaybackBuffer? _outputSource;
     private ITimer? _positionTimer;
-    private PlayerState _state = PlayerState.Stopped;
+    private volatile PlayerState _state = PlayerState.Stopped;
     private float _volume = 1f;
     private bool _ended;
     private volatile bool _disposed;
@@ -84,10 +84,7 @@ public sealed class Player : IPlayer
     /// <summary>The device was (re)opened for a track's format; raised on the caller's thread, under the player lock.</summary>
     public event EventHandler<OutputOpenedEventArgs>? OutputOpened;
 
-    public PlayerState State
-    {
-        get { lock (_sync) { return _state; } }
-    }
+    public PlayerState State => _state;
 
     public TrackInfo? CurrentTrack
     {
@@ -1165,9 +1162,20 @@ public sealed class Player : IPlayer
                 return;
             }
 
-            ReleaseOutput();
+            // Transition to Stopped and notify listeners before tearing down the OS audio device: closing a backend
+            // stream can block on driver/buffer teardown, and status polls must not stall or keep reporting Playing
+            // after the last sample has finished (#217).
+            StopPositionTimer();
             _ended = true;
             SetState(PlayerState.Stopped);
+
+            // A re-entrant StateChanged handler may have restarted, loaded or disposed the player.
+            if (_disposed || _state != PlayerState.Stopped || !_ended)
+            {
+                return;
+            }
+
+            ReleaseOutput();
         }
 
         RaisePosition();

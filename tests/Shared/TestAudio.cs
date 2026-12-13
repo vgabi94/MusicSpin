@@ -232,6 +232,9 @@ internal sealed class ManualAudioOutput : IAudioOutput
     /// <summary>Runs inside <see cref="Retarget"/>, before it decides (what the player's own state is at that moment).</summary>
     public Action<IPcmSource>? OnRetarget { get; set; }
 
+    /// <summary>Runs inside <see cref="Stop"/>, before the stream is cleared (e.g. to simulate slow driver teardown).</summary>
+    public Action? OnStop { get; set; }
+
     /// <summary>
     /// A device whose stream cannot confirm it stopped (WASAPI's bounded pause): Retarget closes the output and refuses,
     /// instead of switching.
@@ -317,6 +320,7 @@ internal sealed class ManualAudioOutput : IAudioOutput
 
     public void Stop()
     {
+        OnStop?.Invoke();
         Released = false;
         Started = false;
         Source = null;

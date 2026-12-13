@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Time.Testing;
 using MusicSpin.Core;
 using MusicSpin.Core.Playback;
+using MusicSpin.Core.Remote;
 using MusicSpin.Tests.Shared;
 
 namespace MusicSpin.Tests.Playback;
@@ -190,5 +191,98 @@ public sealed class PlayerEdgeTests : IDisposable
         Assert.Equal(1f, _player.Volume);
         _player.Volume = -1f;
         Assert.Equal(0f, _player.Volume);
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task End_of_track_reports_stopped_before_slow_output_teardown_finishes()
+    {
+        using var queue = new QueuePlayer(_player, new OutputInfo("manual", null, false));
+        using var releaseStop = new ManualResetEventSlim(false);
+        var stopEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stateStopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var playbackEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queueEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blockOnce = 0;
+
+        queue.StateChanged += (_, e) =>
+        {
+            if (e.OldState == PlayerState.Playing && e.NewState == PlayerState.Stopped)
+            {
+                stateStopped.TrySetResult();
+            }
+        };
+        _player.PlaybackEnded += (_, _) => playbackEnded.TrySetResult();
+        queue.QueueEnded += (_, _) => queueEnded.TrySetResult();
+
+        _outputs.Output.OnStop = () =>
+        {
+            if (Interlocked.Exchange(ref blockOnce, 1) == 0)
+            {
+                stopEntered.TrySetResult();
+                releaseStop.Wait();
+            }
+        };
+
+        try
+        {
+            queue.SetQueue([new QueueItem(Song)]);
+            Assert.Equal(PlayerState.Playing, queue.Status().State);
+
+            _outputs.Output.Pump(2000); // entire 1s stereo track
+            _outputs.Output.Pump(10);   // crosses MarkerKind.End
+
+            // Output teardown is still blocked (simulating a slow audio driver close), yet state and status are
+            // already Stopped so the UI/turntable does not stall waiting on the device (#217).
+            await stopEntered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            await stateStopped.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Equal(PlayerState.Stopped, _player.State);
+            Assert.Equal(PlayerState.Stopped, queue.Status().State);
+            Assert.False(playbackEnded.Task.IsCompleted);
+            Assert.False(queueEnded.Task.IsCompleted);
+
+            releaseStop.Set();
+
+            await playbackEnded.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            await queueEnded.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.True(queue.Status().Ended);
+
+            // Replaying after the slow teardown finishes reopens the output cleanly.
+            var replayed = queue.Play();
+            Assert.Equal(PlayerState.Playing, replayed.State);
+            Assert.Equal(2, _outputs.Output.OpenCount);
+        }
+        finally
+        {
+            releaseStop.Set();
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task StateChanged_restarting_playback_on_end_is_not_torn_down_by_HandleEnded()
+    {
+        var restarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var once = 0;
+        _player.StateChanged += (_, e) =>
+        {
+            if (e.OldState == PlayerState.Playing && e.NewState == PlayerState.Stopped
+                && Interlocked.Exchange(ref once, 1) == 0)
+            {
+                _player.Play();
+                restarted.TrySetResult();
+            }
+        };
+
+        _player.Load(Song);
+        _player.Play();
+        _outputs.Output.Pump(2000);
+        _outputs.Output.Pump(10);
+
+        await restarted.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        // HandleEnded returned without tearing down the restarted stream.
+        Assert.Equal(PlayerState.Playing, _player.State);
+        Assert.True(_outputs.Output.IsOpen);
+        Assert.True(_outputs.Output.Started);
     }
 }
