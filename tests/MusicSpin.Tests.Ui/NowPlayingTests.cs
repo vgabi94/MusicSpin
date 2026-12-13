@@ -1,12 +1,15 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using MusicSpin.App.Controls;
 using MusicSpin.App.Services;
 using MusicSpin.App.Theming;
@@ -130,6 +133,175 @@ public sealed class NowPlayingTests
         app.ViewModel.NowPlaying.Open();
         Gui.FinishAnimations();
         Gui.Press(app.Window, Key.Escape, PhysicalKey.Escape);
+        Gui.FinishAnimations();
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.False(layer.IsVisible);
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task Clicking_the_mini_cover_while_its_tooltip_is_open_still_opens_Now_Playing_on_the_first_click()
+    {
+        await using var app = await OpenAsync();
+        await LoadAsync(app);
+        var mini = Find<Button>(app, "MiniButton");
+        var layer = Find<SlidePanel>(app, "NowPlayingLayer");
+        var point = mini.TranslatePoint(new Point(mini.Bounds.Width / 2, mini.Bounds.Height * 0.7), app.Window)!.Value;
+
+        // Player bar tooltips open above the button so they never flip over the pointer at the bottom of the screen (#218).
+        Assert.Equal(PlacementMode.Top, ToolTip.GetPlacement(mini));
+
+        // Hover over the lower-left album cover long enough for its tooltip to open, then click without moving away.
+        app.Window.MouseMove(point);
+        Gui.Settle();
+        ToolTip.SetIsOpen(mini, true);
+        Gui.Settle();
+
+        var hit = app.Window.InputHitTest(point) as Visual;
+        Assert.True(hit == mini || mini.IsVisualAncestorOf(hit), $"Expected hit on MiniButton, got {hit}.");
+
+        app.Window.MouseDown(point, MouseButton.Left);
+        app.Window.MouseUp(point, MouseButton.Left);
+        Gui.Settle();
+
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Assert.True(layer.IsVisible);
+        Assert.True(layer.IsMoving);
+        Gui.FinishAnimations();
+        Assert.Equal(1, layer.Shown);
+
+        // Close and force Pointer placement right near the bottom edge so ManagedPopupPositioner flips the tooltip
+        // directly onto the pointer: the tooltip popup must still be click-through so one click opens Now Playing.
+        app.ViewModel.NowPlaying.Close();
+        Gui.FinishAnimations();
+        ToolTip.SetPlacement(mini, PlacementMode.Pointer);
+        ToolTip.SetVerticalOffset(mini, 20);
+        app.Window.MouseMove(point);
+        Gui.Settle();
+        ToolTip.SetIsOpen(mini, true);
+        Gui.Settle();
+
+        var tooltipHost = Gui.All<OverlayPopupHost>(app.Window).Single(h => h.Content is ToolTip);
+        Assert.False(tooltipHost.IsHitTestVisible);
+        var hitUnderPointerTip = app.Window.InputHitTest(point) as Visual;
+        Assert.True(hitUnderPointerTip == mini || mini.IsVisualAncestorOf(hitUnderPointerTip), $"Expected hit on MiniButton under pointer tooltip, got {hitUnderPointerTip}.");
+
+        app.Window.MouseDown(point, MouseButton.Left);
+        app.Window.MouseUp(point, MouseButton.Left);
+        Gui.Settle();
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Assert.True(layer.IsMoving);
+        Gui.FinishAnimations();
+        Assert.Equal(1, layer.Shown);
+    }
+
+    [AvaloniaFact]
+    public async Task Repeated_entry_and_exit_via_mini_cover_always_starts_the_transition_on_one_click()
+    {
+        await using var app = await OpenAsync();
+        await LoadAsync(app);
+        var mini = Find<Button>(app, "MiniButton");
+        var layer = Find<SlidePanel>(app, "NowPlayingLayer");
+
+        // Click across the cover and the exposed spinning vinyl while SpinClock is turning: every single click toggles reliably.
+        double[] xShares = [0.15, 0.5, 0.88];
+        foreach (var share in xShares)
+        {
+            app.Advance(TimeSpan.FromMilliseconds(80));
+            var point = mini.TranslatePoint(new Point(mini.Bounds.Width * share, mini.Bounds.Height / 2), app.Window)!.Value;
+            app.Window.MouseMove(point);
+            app.Window.MouseDown(point, MouseButton.Left);
+            app.Window.MouseUp(point, MouseButton.Left);
+            Gui.Settle();
+            Assert.True(app.ViewModel.NowPlaying.IsOpen);
+            Assert.True(layer.IsMoving);
+            Gui.FinishAnimations();
+            Assert.Equal(1, layer.Shown);
+
+            Gui.Click(app.Window, Find<Button>(app, "CloseNowPlaying"));
+            Gui.FinishAnimations();
+            Assert.False(app.ViewModel.NowPlaying.IsOpen);
+            Assert.False(layer.IsVisible);
+        }
+
+        // Clicking the mini cover mid-close reverses the slide immediately on one click.
+        Gui.Click(app.Window, mini);
+        Gui.FinishAnimations();
+        Gui.Click(app.Window, Find<Button>(app, "CloseNowPlaying"));
+        Gui.FinishAnimations(200);
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.InRange(layer.Shown, 0.01, 0.99);
+
+        Gui.Click(app.Window, mini);
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Assert.True(layer.IsMoving);
+        Gui.FinishAnimations();
+        Assert.Equal(1, layer.Shown);
+
+        // Esc closes Now Playing; focusing the search box or opening a dropdown menu still lets one click on the mini cover open it.
+        Gui.Press(app.Window, Key.Escape, PhysicalKey.Escape);
+        Gui.FinishAnimations();
+        var search = Find<TextBox>(app, "SearchBox");
+        search.Focus();
+        Gui.Settle();
+        Gui.Click(app.Window, mini);
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Gui.FinishAnimations();
+
+        Gui.Click(app.Window, mini);
+        Gui.FinishAnimations();
+        Gui.Click(app.Window, Find<Button>(app, "SortButton"));
+        Assert.True(app.ViewModel.Menu.IsOpen);
+        Gui.Click(app.Window, mini);
+        Assert.False(app.ViewModel.Menu.IsOpen);
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Gui.FinishAnimations();
+
+        // After cancelling a turntable scene mid-flight, one click on the mini cover still slides Now Playing in cleanly.
+        Gui.Click(app.Window, Find<Button>(app, "CloseNowPlaying"));
+        Gui.FinishAnimations();
+        var otherCard = Gui.All<Control>(app.Window)
+            .First(c => SceneSource.GetAlbumId(c) == SampleLibrary.AlbumId(4))
+            .GetVisualAncestors().OfType<Button>().First();
+        Gui.Click(app.Window, otherCard);
+        await Gui.UntilAsync(() => app.ViewModel.Scene.IsRunning, "scene started");
+        app.Advance(TimeSpan.FromMilliseconds(500));
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Gui.Click(app.Window, Find<Button>(app, "CloseNowPlaying"));
+        Gui.FinishAnimations();
+        Assert.False(app.ViewModel.Scene.IsRunning);
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.False(layer.IsFading);
+
+        Gui.Click(app.Window, mini);
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Assert.True(layer.IsVisible);
+        Assert.True(layer.IsMoving);
+        Gui.FinishAnimations();
+        Assert.Equal(1, layer.Shown);
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task Clicking_the_mini_cover_with_no_track_loaded_keeps_Now_Playing_closed_and_still_closes_when_already_open()
+    {
+        await using var app = await OpenAsync();
+        var mini = Find<Button>(app, "MiniButton");
+        var layer = Find<SlidePanel>(app, "NowPlayingLayer");
+
+        Assert.False(app.ViewModel.Player.HasTrack);
+        Gui.Click(app.Window, mini);
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.False(layer.IsVisible);
+
+        await LoadAsync(app);
+        Gui.Click(app.Window, mini);
+        Gui.FinishAnimations();
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+
+        await SetStatusAsync(app, ScriptedPlayer.Idle);
+        Assert.False(app.ViewModel.Player.HasTrack);
+        Gui.Click(app.Window, mini);
         Gui.FinishAnimations();
         Assert.False(app.ViewModel.NowPlaying.IsOpen);
         Assert.False(layer.IsVisible);
