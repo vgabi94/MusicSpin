@@ -749,10 +749,11 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
                     await _statusLock.WaitAsync(_life.Token).ConfigureAwait(false);
                     try
                     {
+                        var endedEpoch = Volatile.Read(ref _queueEndedEpoch);
                         var status = await client.StatusAsync(_life.Token).ConfigureAwait(false);
-                        // Another refresh was already requested while this read was in flight (e.g. stateChanged or
-                        // queueEnded): skip posting the superseded snapshot so it cannot briefly revert State to Playing.
-                        if (Volatile.Read(ref _refreshAgain) == 0)
+                        // If queueEnded arrived while this read was in flight and the snapshot still says Playing,
+                        // do not post the stale Playing state over the stopped turntable; the next iteration reconciles.
+                        if (status.State != PlayerState.Playing || Volatile.Read(ref _queueEndedEpoch) == endedEpoch)
                         {
                             _ui.Post(() => Apply(status));
                         }
