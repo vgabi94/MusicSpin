@@ -597,4 +597,70 @@ public sealed class PlayerViewModelTests : IAsyncDisposable
         Advance(PlayerViewModel.ReconnectInterval);
         await _ui.UntilAsync(() => _vm.IsConnected && _player.Count("subscribe") == subscribes + 1, "reconnected");
     }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task Queue_ended_stops_the_state_immediately_while_a_status_poll_is_held_and_ignores_the_stale_reply()
+    {
+        _player.Status = ScriptedPlayer.Playing("Last Track");
+        await StartAsync();
+
+        var hold = _player.Hold("status");
+        Advance(PlayerViewModel.PollInterval);
+        await _ui.UntilAsync(() => _player.Count("status") == 1, "the poll in flight");
+
+        _player.Status = ScriptedPlayer.Playing("Last Track", state: PlayerState.Stopped) with { Ended = true };
+        await _player.PushAsync("queueEnded");
+
+        await _ui.UntilAsync(() => _vm.State == PlayerState.Stopped, "stopped immediately on queueEnded");
+        Assert.False(_vm.IsPlaying);
+
+        var statesAfterStop = new List<PlayerState>();
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayerViewModel.State))
+            {
+                statesAfterStop.Add(_vm.State);
+            }
+        };
+
+        hold.SetResult();
+        await _ui.UntilAsync(() => _vm.Status?.Ended == true && !_vm.IsRefreshing, "reconciled status after hold released");
+
+        Assert.Equal(PlayerState.Stopped, _vm.State);
+        Assert.Empty(statesAfterStop);
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task Queue_ended_during_an_in_flight_command_ignores_its_stale_playing_reply_and_reconciles()
+    {
+        _player.Status = ScriptedPlayer.Playing("Last Track");
+        await StartAsync();
+
+        var hold = _player.Hold("volume");
+        var send = _vm.SetVolumeCommand.ExecuteAsync(0.5);
+        await _ui.UntilAsync(() => _player.Count("volume") == 1, "the volume command in flight");
+
+        _player.Status = ScriptedPlayer.Playing("Last Track", state: PlayerState.Stopped) with { Ended = true, Volume = 0.5f };
+        await _player.PushAsync("queueEnded");
+
+        await _ui.UntilAsync(() => _vm.State == PlayerState.Stopped, "stopped immediately on queueEnded");
+
+        var statesAfterStop = new List<PlayerState>();
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayerViewModel.State))
+            {
+                statesAfterStop.Add(_vm.State);
+            }
+        };
+
+        hold.SetResult();
+        await send.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await _ui.UntilAsync(() => _vm.Status?.Ended == true && Math.Abs(_vm.Volume - 0.5) < 0.001, "reconciled status after command");
+
+        Assert.Equal(PlayerState.Stopped, _vm.State);
+        Assert.Empty(statesAfterStop);
+    }
 }

@@ -33,6 +33,7 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
     private readonly IUiDispatcher _ui;
     private readonly CancellationTokenSource _life = new();
     private readonly SemaphoreSlim _connectLock = new(1, 1);
+    private readonly SemaphoreSlim _statusLock = new(1, 1);
     private PlayerClient? _client;
     private PlayerClient? _events;
     private ITimer? _poll;
@@ -41,6 +42,7 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
     private readonly Lock _reconnectGate = new();
     private double _statusPosition;
     private long _statusTimestamp;
+    private long _queueEndedEpoch;
     private int _refreshing;
     private int _refreshAgain;
 
@@ -675,13 +677,34 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
                 await step("command connected").ConfigureAwait(false);
             }
 
-            var data = await client.SendAsync(cmd, args, _life.Token).ConfigureAwait(false);
-            if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("state", out _))
+            bool needsRefresh;
+            await _statusLock.WaitAsync(_life.Token).ConfigureAwait(false);
+            try
             {
-                var status = ProtocolJson.Deserialize<PlayerStatus>(data)!;
-                _ui.Post(() => Apply(status));
+                var endedEpoch = Volatile.Read(ref _queueEndedEpoch);
+                var data = await client.SendAsync(cmd, args, _life.Token).ConfigureAwait(false);
+                if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("state", out _))
+                {
+                    var status = ProtocolJson.Deserialize<PlayerStatus>(data)!;
+                    // If queueEnded arrived while this command was in flight and the reply still says Playing,
+                    // do not post the stale Playing state over the stopped turntable; let RefreshAsync reconcile.
+                    needsRefresh = status.State == PlayerState.Playing && Volatile.Read(ref _queueEndedEpoch) != endedEpoch;
+                    if (!needsRefresh)
+                    {
+                        _ui.Post(() => Apply(status));
+                    }
+                }
+                else
+                {
+                    needsRefresh = true;
+                }
             }
-            else
+            finally
+            {
+                _statusLock.Release();
+            }
+
+            if (needsRefresh)
             {
                 await RefreshAsync().ConfigureAwait(false);
             }
@@ -723,8 +746,21 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
             {
                 while (Interlocked.Exchange(ref _refreshAgain, 0) == 1 && _client is { } client)
                 {
-                    var status = await client.StatusAsync(_life.Token).ConfigureAwait(false);
-                    _ui.Post(() => Apply(status));
+                    await _statusLock.WaitAsync(_life.Token).ConfigureAwait(false);
+                    try
+                    {
+                        var status = await client.StatusAsync(_life.Token).ConfigureAwait(false);
+                        // Another refresh was already requested while this read was in flight (e.g. stateChanged or
+                        // queueEnded): skip posting the superseded snapshot so it cannot briefly revert State to Playing.
+                        if (Volatile.Read(ref _refreshAgain) == 0)
+                        {
+                            _ui.Post(() => Apply(status));
+                        }
+                    }
+                    finally
+                    {
+                        _statusLock.Release();
+                    }
                 }
             }
             catch (OperationCanceledException) when (_life.IsCancellationRequested)
@@ -755,6 +791,22 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
     }
 
     // ---- state -----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The player's event stream reported that the queue finished with no next track to play (#217): reflect the
+    /// stopped state on the UI thread immediately even if the command connection is busy, then let the follow-up
+    /// <see cref="RefreshAsync"/> reconcile the full status snapshot.
+    /// </summary>
+    private void ApplyQueueEnded()
+    {
+        if (State != PlayerState.Playing)
+        {
+            return;
+        }
+
+        State = PlayerState.Stopped;
+        UpdateTimers();
+    }
 
     /// <summary>Takes over a <c>status</c> snapshot (on the UI thread).</summary>
     internal void Apply(PlayerStatus status)
@@ -988,6 +1040,12 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
                     if (stream.Current.Name == "queueChanged")
                     {
                         _ui.Post(() => QueueChanged?.Invoke(this, EventArgs.Empty));
+                    }
+
+                    if (stream.Current.Name == "queueEnded")
+                    {
+                        Interlocked.Increment(ref _queueEndedEpoch);
+                        _ui.Post(ApplyQueueEnded);
                     }
 
                     _ = RefreshAsync();

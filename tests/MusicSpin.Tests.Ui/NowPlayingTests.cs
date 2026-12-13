@@ -393,6 +393,61 @@ public sealed class NowPlayingTests
     }
 
     [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task Ending_the_last_track_stops_the_record_and_retreats_the_arm_without_waiting_for_a_slow_status_poll()
+    {
+        await using var app = await OpenAsync();
+        await LoadAsync(app, track: 3, state: PlayerState.Playing);
+        app.ViewModel.NowPlaying.Open();
+        Gui.FinishAnimations(Settled);
+        var deck = Assert.IsType<ClassicDeckView>(Find<DeckHost>(app, "Deck").Deck);
+        var led = Gui.All<Ellipse>(deck).Single(e => e.Name == "PART_Led");
+
+        // Spin up the platter to playing speed.
+        app.Advance(TimeSpan.FromSeconds(2));
+        Gui.Settle();
+        var playingVelocity = app.ViewModel.SpinClock.Velocity;
+        Assert.True(playingVelocity > 0, "platter spinning");
+        Assert.Equal((ArmState.Lowered, 1.0, 1.0, true), (deck.Arm, deck.Swing, deck.Drop, deck.IsSpinning));
+
+        // Hold the next status poll so it captures the stale Playing snapshot and stalls the command connection.
+        var pollsBefore = app.Scripted!.Count("status");
+        var statusHold = app.Scripted.Hold("status");
+        app.Advance(PlayerViewModel.PollInterval);
+        await Gui.UntilAsync(() => app.Scripted.Count("status") > pollsBefore, "status poll in flight");
+
+        // The last track of the album finishes: queueEnded arrives on the event stream while the status poll is held.
+        app.Scripted.Status = app.Scripted.Status with { State = PlayerState.Stopped, Ended = true };
+        await app.Scripted.PushAsync("queueEnded");
+
+        await Gui.UntilAsync(
+            () => deck.Arm == ArmState.Parked && !deck.IsSpinning && !app.ViewModel.SpinClock.IsSpinning,
+            "turntable stopped promptly on queueEnded");
+        Assert.Same(deck.LedOffBrush, led.Fill);
+        Assert.Null(led.Effect);
+
+        // Intended animations are preserved: the platter coasts down smoothly and the arm retreats over its transition.
+        app.Advance(TimeSpan.FromMilliseconds(200));
+        Gui.Settle();
+        Assert.InRange(app.ViewModel.SpinClock.Velocity, 0.1, playingVelocity - 0.1);
+        Gui.FinishAnimations(250);
+        Assert.InRange(deck.Swing, 0.01, 0.99);
+
+        app.Advance(TimeSpan.FromSeconds(5));
+        Gui.FinishAnimations(Settled);
+        Assert.Equal(0, app.ViewModel.SpinClock.Velocity);
+        Assert.False(app.ViewModel.SpinClock.IsRunning);
+        Assert.Equal((ArmState.Parked, 0.0, 0.0), (deck.Arm, deck.Swing, deck.Drop));
+
+        // Releasing the stale in-flight poll must not re-start the record or move the arm back onto the vinyl.
+        statusHold.SetResult();
+        await Gui.UntilAsync(() => app.ViewModel.Player.Status?.Ended == true, "reconciled ended status");
+        Gui.FinishAnimations(Settled);
+        Assert.Equal((ArmState.Parked, 0.0, 0.0, false), (deck.Arm, deck.Swing, deck.Drop, deck.IsSpinning));
+        Assert.False(app.ViewModel.SpinClock.IsSpinning);
+    }
+
+    [AvaloniaFact]
     public async Task The_kicker_shows_the_station_while_radio_is_on_air()
     {
         await using var app = await OpenAsync();

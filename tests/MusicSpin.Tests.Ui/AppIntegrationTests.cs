@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using MusicSpin.App.Controls;
 using MusicSpin.App.ViewModels;
 using MusicSpin.Core.Library;
 using MusicSpin.Core.Playback;
@@ -127,6 +128,34 @@ public sealed class AppIntegrationTests
 
         await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 2, "the new album");
         Assert.Equal("2", Gui.Find<TextBlock>(app.Window, "PageCount").Text);
+    }
+
+    [AvaloniaFact]
+    public async Task Album_finishing_on_the_real_player_stops_the_turntable_and_retreats_the_arm_without_waiting_for_a_poll()
+    {
+        await using var app = await AppHarness.OpenAsync(new AppOptions
+        {
+            Music = music => TestImages.Album(music, "Kind of Blue", "Miles Davis", tracks: 1),
+        });
+        // Replace the 30s fake decoder with a short track so the real player finishes promptly.
+        app.Player.AddTracks(app.TrackPaths, seconds: 0.15);
+        await using var cli = await app.Player.ConnectOtherAsync();
+        await Gui.UntilAsync(() => app.Player.Host is { SubscriberCount: >= 1 }, "the app subscribed to the player");
+
+        var items = (await app.Services.Library.TracksAsync(TestContext.Current.CancellationToken))
+            .Select(t => new { path = t.Path, title = t.Title, artist = t.Artist, album = t.Album, trackId = t.Id }).ToArray();
+        var clock = app.Time.GetUtcNow();
+
+        await cli.SendAsync("queue.set", new { items, play = true }, TestContext.Current.CancellationToken);
+        await Gui.UntilAsync(
+            () => app.ViewModel.Player.State == PlayerState.Stopped && app.ViewModel.Player.Status?.Ended == true,
+            "the album ended on the real player");
+
+        // No poll timer could have fired (the fake clock never advanced): the turntable reflected the stopped state via events.
+        Assert.Equal(clock, app.Time.GetUtcNow());
+        Assert.False(app.ViewModel.NowPlaying.IsSpinning);
+        Assert.False(app.ViewModel.SpinClock.IsSpinning);
+        Assert.Equal(ArmState.Parked, app.ViewModel.NowPlaying.Arm);
     }
 
     private sealed record PlayerStatusSnapshot(PlayerState State, string? Title, int QueueLength);
