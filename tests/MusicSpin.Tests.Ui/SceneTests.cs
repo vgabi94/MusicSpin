@@ -429,6 +429,206 @@ public sealed class SceneTests
         Snapshots.Match(app.Window, $"scene-{name}-dark", asItIs: true);
     }
 
+    [AvaloniaFact]
+    public async Task Starting_the_scene_prefetches_Now_Playing_and_accent_once_with_no_mid_flight_reloads()
+    {
+        var library = SampleLibrary.Create();
+        var covers = SampleLibrary.Covers(accents: true);
+        await using var app = await AppHarness.OpenAsync(new AppOptions { Scripted = true, Library = library, Covers = covers });
+        await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 10, "the albums");
+        Gui.FinishAnimations();
+
+        var albumReadsBefore = library.AlbumReads;
+        var singleAlbumReadsBefore = library.ReadsOf(nameof(StubLibrary.AlbumAsync));
+        var trackReadsBefore = library.ReadsOf(nameof(StubLibrary.AlbumTracksAsync));
+
+        await StartAsync(app, Album);
+        var tracksAtFlightStart = app.ViewModel.NowPlaying.Tracks;
+        Assert.Equal(SampleLibrary.Albums[Album - 1].Tracks.Length, tracksAtFlightStart.Count);
+
+        // The prefetched accent is already applied before flight begins.
+        var albumId = SampleLibrary.AlbumId(Album);
+        var (expectedAccent, _) = new Appearance(Application.Current!).ColorsFor(await covers.AccentAsync(albumId), AppTheme.Dark);
+        Assert.Equal(Color.FromRgb(expectedAccent.R, expectedAccent.G, expectedAccent.B),
+            Assert.IsAssignableFrom<ISolidColorBrush>(app.Window.FindResource("AccentBrush")).Color);
+
+        // Simulate the player reporting the new track mid-flight (FindPlayingAlbumAsync).
+        var first = SampleLibrary.Albums[Album - 1].Tracks[0];
+        app.Scripted!.Status = ScriptedPlayer.Playing(first, trackId: SampleLibrary.TrackId(Album, 1), state: PlayerState.Paused);
+        await app.Scripted.PushAsync("stateChanged");
+        await Gui.UntilAsync(() => app.ViewModel.PlayingAlbumId == albumId, "playing album reported");
+        Gui.Settle();
+
+        // Zero full-catalogue scans, exactly one single-album + track read, and Now Playing's track list was not rebuilt mid-flight.
+        Assert.Equal(albumReadsBefore, library.AlbumReads);
+        Assert.Equal(singleAlbumReadsBefore + 1, library.ReadsOf(nameof(StubLibrary.AlbumAsync)));
+        Assert.Equal(trackReadsBefore + 1, library.ReadsOf(nameof(StubLibrary.AlbumTracksAsync)));
+        Assert.Same(tracksAtFlightStart, app.ViewModel.NowPlaying.Tracks);
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task The_scene_still_runs_when_album_metadata_or_accent_prefetch_fails()
+    {
+        var library = SampleLibrary.Create();
+        var covers = SampleLibrary.Covers(accents: true);
+        await using var app = await AppHarness.OpenAsync(new AppOptions { Scripted = true, Library = library, Covers = covers });
+        await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 10, "the albums");
+        Gui.FinishAnimations();
+
+        library.Failures[nameof(StubLibrary.AlbumAsync)] = StubLibrary.Busy();
+        covers.AccentFailure = new IOException("cover unreadable");
+
+        await StartAsync(app, Album);
+        Assert.True(app.ViewModel.Scene.IsRunning);
+        Assert.Null(app.ViewModel.Banner);
+
+        // Once the library is free again, Now Playing recovers its metadata at the next poll.
+        library.Failures.Remove(nameof(StubLibrary.AlbumAsync));
+        covers.AccentFailure = null;
+        app.Advance(LibraryService.PollInterval);
+        await Gui.UntilAsync(() => app.ViewModel.NowPlaying.Tracks.Count == SampleLibrary.Albums[Album - 1].Tracks.Length, "Now Playing recovered");
+
+        var clock = new SceneClock(app);
+        clock.To(SceneTimeline.End + 40);
+        await Gui.UntilAsync(() => !app.ViewModel.Scene.IsRunning, "the scene finished");
+        Assert.Equal(1, app.Scripted!.Count("resume"));
+    }
+
+    [AvaloniaFact]
+    public async Task Clicking_close_during_the_scene_cancels_the_animation_starts_playback_and_never_reopens_Now_Playing()
+    {
+        await using var app = await OpenAsync();
+        await StartAsync(app);
+        var source = SourceOf(app, Album);
+        var clock = new SceneClock(app);
+        clock.To(500); // Now Playing has faded in while the sleeve is still flying and hidden on the Albums page
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Assert.True(app.ViewModel.Scene.IsFlying);
+        Assert.Contains("inFlight", source.Classes);
+
+        // Queue a held playback action before cancelling to verify held input is released cleanly.
+        Gui.Click(app.Window, Gui.Find<Button>(app.Window, "Next"));
+        Assert.Equal(0, app.Scripted!.Count("next"));
+
+        // Click X on the top-left of Now Playing.
+        Gui.Click(app.Window, Gui.Find<Button>(app.Window, "CloseNowPlaying"));
+        Gui.Settle();
+
+        Assert.False(app.ViewModel.Scene.IsRunning);
+        Assert.False(app.ViewModel.Scene.IsFlying);
+        Assert.Equal(SceneStep.None, app.ViewModel.Scene.Step);
+        Assert.False(Flight(app).IsVisible);
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.False(app.ViewModel.NowPlaying.IsEmpty);
+        Assert.DoesNotContain("inFlight", source.Classes);
+
+        await Gui.UntilAsync(() => app.Scripted.Count("resume") == 1 && app.Scripted.Count("next") == 1, "resume and held input sent");
+        var order = app.Scripted.Requests.Select(r => r.Cmd).Where(c => c is "queue.set" or "resume" or "next").ToArray();
+        Assert.Equal(["queue.set", "resume", "next"], order);
+
+        // Advancing past when the animation would have finished never reopens Now Playing or sends a second resume.
+        clock.To(SceneTimeline.End + 100);
+        Gui.FinishAnimations();
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.False(app.ViewModel.Scene.IsRunning);
+        Assert.Equal(1, app.Scripted.Count("resume"));
+
+        // Another album chosen afterwards still runs the scene cleanly.
+        Gui.Click(app.Window, Clickable(app, 2));
+        await Gui.UntilAsync(() => app.ViewModel.Scene.IsRunning, "the next scene started");
+        await Gui.UntilAsync(() => app.Scripted.Count("queue.set") == 2, "the next album loaded");
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task Closing_during_the_scene_drops_a_queued_album_and_cancels_later_steps()
+    {
+        await using var app = await OpenAsync();
+        await StartAsync(app);
+        var clock = new SceneClock(app);
+        clock.To(4000); // after landing and source unhide, during arm swing
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+        Assert.Equal(SceneStep.SwingingOver, app.ViewModel.Scene.Step);
+
+        // Another album queued while running must be dropped when the user closes Now Playing.
+        await app.ViewModel.Scene.PlayAlbumAsync(SampleLibrary.AlbumId(2));
+
+        Gui.Click(app.Window, Gui.Find<Button>(app.Window, "CloseNowPlaying"));
+        Gui.Settle();
+        await Gui.UntilAsync(() => app.Scripted!.Count("resume") == 1, "album resumed on cancel");
+
+        clock.To(SceneTimeline.End + 100);
+        Gui.FinishAnimations();
+        Assert.False(app.ViewModel.Scene.IsRunning);
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.Equal(1, app.Scripted!.Count("queue.set")); // queued album 2 was dropped and never reopened Now Playing
+        Assert.Equal(1, app.Scripted.Count("resume"));
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task Closing_while_queue_set_is_still_in_flight_waits_for_load_before_resuming_and_releases_input()
+    {
+        await using var app = await OpenAsync();
+        var loadGate = app.Scripted!.Hold("queue.set");
+
+        Gui.Click(app.Window, Clickable(app, Album));
+        await Gui.UntilAsync(() => app.ViewModel.Scene.IsRunning && app.Scripted.Count("queue.set") == 1, "scene running with queue.set held");
+
+        var clock = new SceneClock(app);
+        clock.To(500);
+        Assert.True(app.ViewModel.NowPlaying.IsOpen);
+
+        Gui.Click(app.Window, Gui.Find<Button>(app.Window, "CloseNowPlaying"));
+        Gui.Settle();
+
+        // Animation stops immediately, but resume waits for the in-flight queue.set to finish.
+        Assert.False(app.ViewModel.Scene.IsRunning);
+        Assert.False(app.ViewModel.Scene.IsFlying);
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.Equal(0, app.Scripted.Count("resume"));
+
+        loadGate.SetResult();
+        await Gui.UntilAsync(() => app.Scripted.Count("resume") == 1 && !app.ViewModel.Player.IsInputHeld, "resumed and input released");
+        clock.To(SceneTimeline.End + 100);
+        Gui.FinishAnimations();
+        Assert.False(app.ViewModel.NowPlaying.IsOpen);
+        Assert.Equal(1, app.Scripted.Count("resume"));
+    }
+
+    [AvaloniaFact]
+    public async Task Clicking_a_card_keeps_cards_enabled_and_opaque_while_prefetching_and_ignores_duplicate_clicks()
+    {
+        var covers = SampleLibrary.Covers(accents: true);
+        var albumId = SampleLibrary.AlbumId(Album);
+        var coverGate = covers.Gates[albumId] = new TaskCompletionSource<Avalonia.Media.Imaging.Bitmap?>();
+        await using var app = await AppHarness.OpenAsync(new AppOptions { Scripted = true, Library = SampleLibrary.Create(), Covers = covers });
+        await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 10, "the albums");
+        Gui.FinishAnimations();
+
+        var card = Assert.IsType<Button>(Clickable(app, Album));
+        var other = Assert.IsType<Button>(Clickable(app, 2));
+
+        // Clicking a card starts prefetching asynchronously; neither card may drop to :disabled (Opacity 0.45).
+        Gui.Click(app.Window, card);
+        Gui.Settle();
+        Assert.True(card.IsEnabled);
+        Assert.True(other.IsEnabled);
+        Assert.Equal(1.0, card.Opacity);
+        Assert.Equal(1.0, other.Opacity);
+
+        // A second click on the same card during prefetch is ignored rather than queueing a duplicate flight.
+        Gui.Click(app.Window, card);
+        Gui.Settle();
+
+        coverGate.SetResult(TestImages.Bitmap(TestImages.Cover(64)));
+        await Gui.UntilAsync(() => app.ViewModel.Scene.IsRunning && app.Scripted!.Count("queue.set") == 1, "scene started");
+        new SceneClock(app).To(SceneTimeline.End + 40);
+        await Gui.UntilAsync(() => !app.ViewModel.Scene.IsRunning, "scene ended");
+        Assert.Equal(1, app.Scripted!.Count("queue.set"));
+    }
+
     /// <summary>A design whose record sits in its top left corner, smaller than the Classic's.</summary>
     private sealed record OffsetDeck() : DeckDesign("offset", "Offset");
 

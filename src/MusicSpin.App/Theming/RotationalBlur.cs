@@ -93,7 +93,7 @@ public static class RotationalBlur
             entry.WarmingBucket = bucket;
         }
 
-        if (!TryExtractSquare(source, out var raw, out var target, out var format, out var alpha))
+        if (!TryExtractSquare(source, out var raw, out var side, out var format, out var alpha))
         {
             lock (entry)
             {
@@ -106,7 +106,11 @@ public static class RotationalBlur
             return;
         }
 
-        var blurred = await Task.Run(() => BuildPixels(raw, target, target, bucket, out _, out _)).ConfigureAwait(false);
+        var (blurred, outW, outH) = await Task.Run(() =>
+        {
+            var pixels = BuildPixels(raw, side, side, bucket, out var w, out var h);
+            return (pixels, w, h);
+        }).ConfigureAwait(false);
         if (blurred is null)
         {
             lock (entry)
@@ -120,7 +124,7 @@ public static class RotationalBlur
             return;
         }
 
-        var bitmap = CreateWriteableBitmap(blurred, target, target, format, alpha);
+        var bitmap = CreateWriteableBitmap(blurred, outW, outH, format, alpha);
         lock (entry)
         {
             if (entry.Bucket != bucket || entry.Image is null)
@@ -239,10 +243,10 @@ public static class RotationalBlur
         return result;
     }
 
-    private static bool TryExtractSquare(IImage source, out byte[] raw, out int target, out PixelFormat format, out AlphaFormat alpha)
+    private static bool TryExtractSquare(IImage source, out byte[] raw, out int side, out PixelFormat format, out AlphaFormat alpha)
     {
         raw = [];
-        target = 0;
+        side = 0;
         format = PixelFormat.Bgra8888;
         alpha = AlphaFormat.Premul;
         var size = source.Size;
@@ -251,35 +255,65 @@ public static class RotationalBlur
             return false;
         }
 
-        var pixelSide = source is Bitmap bmp
-            ? Math.Min(bmp.PixelSize.Width, bmp.PixelSize.Height)
+        if (source is Bitmap bmp && bmp.Format is { } bmpFormat && (bmpFormat == PixelFormat.Bgra8888 || bmpFormat == PixelFormat.Rgba8888))
+        {
+            var px = bmp.PixelSize;
+            var cropSide = Math.Min(px.Width, px.Height);
+            if (cropSide <= 0)
+            {
+                return false;
+            }
+
+            // Copy the centered square directly from CPU bitmap memory without allocating a RenderTargetBitmap.
+            format = bmpFormat;
+            alpha = bmp.AlphaFormat ?? AlphaFormat.Premul;
+            side = cropSide;
+            var cropX = (px.Width - cropSide) / 2;
+            var cropY = (px.Height - cropSide) / 2;
+            var stride = cropSide * 4;
+            raw = new byte[stride * cropSide];
+            var handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
+            try
+            {
+                bmp.CopyPixels(new PixelRect(cropX, cropY, cropSide, cropSide), handle.AddrOfPinnedObject(), raw.Length, stride);
+            }
+            finally
+            {
+                handle.Free();
+            }
+
+            return true;
+        }
+
+        var pixelSide = source is Bitmap otherBmp
+            ? Math.Min(otherBmp.PixelSize.Width, otherBmp.PixelSize.Height)
             : (int)Math.Ceiling(Math.Min(size.Width, size.Height));
         if (pixelSide <= 0)
         {
             return false;
         }
 
-        target = Math.Clamp(pixelSide, 2, BlurSize);
-        var pixelSize = new PixelSize(target, target);
-        raw = new byte[target * target * 4];
+        side = Math.Clamp(pixelSide, 2, BlurSize);
+        var pixelSize = new PixelSize(side, side);
+        raw = new byte[side * side * 4];
         using var rtb = new RenderTargetBitmap(pixelSize);
         format = rtb.Format ?? PixelFormat.Bgra8888;
         alpha = rtb.AlphaFormat ?? AlphaFormat.Premul;
         using (var drawing = rtb.CreateDrawingContext())
         {
-            var side = Math.Min(size.Width, size.Height);
-            var crop = new Rect((size.Width - side) / 2, (size.Height - side) / 2, side, side);
-            drawing.DrawImage(source, crop, new Rect(0, 0, target, target));
+            var crop = Math.Min(size.Width, size.Height);
+            var rect = new Rect((size.Width - crop) / 2, (size.Height - crop) / 2, crop, crop);
+            drawing.DrawImage(source, rect, new Rect(0, 0, side, side));
         }
 
-        var handle = GCHandle.Alloc(raw, GCHandleType.Pinned);
+        var rtbHandle = GCHandle.Alloc(raw, GCHandleType.Pinned);
         try
         {
-            rtb.CopyPixels(new PixelRect(pixelSize), handle.AddrOfPinnedObject(), raw.Length, target * 4);
+            rtb.CopyPixels(new PixelRect(pixelSize), rtbHandle.AddrOfPinnedObject(), raw.Length, side * 4);
         }
         finally
         {
-            handle.Free();
+            rtbHandle.Free();
         }
 
         return true;
@@ -287,12 +321,12 @@ public static class RotationalBlur
 
     private static WriteableBitmap? BuildBitmap(IImage source, double rpm)
     {
-        if (!TryExtractSquare(source, out var raw, out var target, out var format, out var alpha))
+        if (!TryExtractSquare(source, out var raw, out var side, out var format, out var alpha))
         {
             return null;
         }
 
-        var blurred = BuildPixels(raw, target, target, rpm, out var outW, out var outH);
+        var blurred = BuildPixels(raw, side, side, rpm, out var outW, out var outH);
         return blurred is null ? null : CreateWriteableBitmap(blurred, outW, outH, format, alpha);
     }
 

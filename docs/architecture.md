@@ -166,7 +166,8 @@ src/MusicSpin.App/
   cover with no real colour (`AccentColors.GreyChroma`) gets the default accent; the accent is lightened, keeping its
   hue, until black text reads on it (4.5:1) and, on the dark theme, until it reads as text on the theme's `Bg`,
   `Bg2` and `Bg3` and on the page under `AccentTintBrush`; on the light theme the ink is darkened the same way. The
-  tinted brushes are made from the corrected accent.
+  tinted brushes are made from the corrected accent and published together through one merged `ResourceProvider` so an
+  accent switch fires a single resource-change notification (and none when the effective colours are unchanged).
 - **View models don't know controls.** Services come in through constructors from `AppComposition`. The window
   reports one thing back: whether a text box has focus, so the Space key binding (play/pause) declines and the text
   box gets the space. Esc closes the topmost open layer registered with `LayerRegistry` (menu, a sidebar playlist
@@ -462,8 +463,9 @@ src/MusicSpin.App/
   (`IsMoving`), it and the sidebar and page under it (`.underMotion`) draw through an opaque `BitmapCache` with
   ClearType: each is drawn once into an image and each step copies those images on whole device pixels, holding pulsing
   radio icons and closing/covered record spins so the cached surfaces stay clean. The queue drawer caches only itself
-  so region dirty-rect clipping keeps the rest of the window untouched. Its background is the small cover blurred once
-  per album (`Theming/BlurredCover`, a 64-pixel image) and stretched: no blur runs per frame.
+  so region dirty-rect clipping keeps the rest of the window untouched. Its background is the small cover blurred off
+  the UI thread once per album (`Theming/BlurredCover.MakeAsync`, a 64-pixel image, releasing the small cover lease as
+  soon as it is built and disposing replaced blurred bitmaps) and stretched: no blur runs per frame.
 - **Shadows under a spinning record.** A blurred shadow (a `BoxShadow` or an effect) is blurred again every frame
   it is drawn, and anything under a spinning record is drawn every frame. So each soft shadow there is on its own
   element, drawn after the hard edge or ring it shared a border with (as Avalonia drew the pair): the decks' plinth
@@ -503,7 +505,9 @@ src/MusicSpin.App/
   backdrop filter), so `BackdropView` draws Now Playing's blurred cover and veil again where they are, clipped to the
   plinth, under the smoke.
 - **Turntable scene.** Choosing an album on the albums page (a card, a shelf sleeve, a crate record) carries its record
-  onto the deck before it plays (`TurntableSceneViewModel`, the mockup's `playOnTurntable`). The album is loaded paused
+  onto the deck before it plays (`TurntableSceneViewModel`, the mockup's `playOnTurntable`). Tracks, album metadata,
+  cover and accent colour are prefetched before flight so Now Playing and the accent are ready before the fade-in with
+  no mid-flight reloads; the album is loaded paused
   at the start (`queue.set` with `play: false`) and `resume` is sent as the arm lands, so the sound starts with no
   delay; meanwhile other playback input is held and sent in order afterwards (`PlayerViewModel.HoldInput`; not the
   volume), and another album chosen plays after it. The steps and times are `SceneTimeline`'s, multiplied by Motion;
@@ -513,7 +517,9 @@ src/MusicSpin.App/
   instead of sliding). `SceneFlight`, in the window's overlay layer, draws the travelling sleeve and record from the
   scene's time with the mockup's keyframes and easings: it lays the pack out when where it flies from or lands changes,
   and each step only moves its transforms; the record's shadow is a `DiscShadow` under it. The deck shows an empty
-  platter, then spins up and moves its own arm from the arm state. At Motion None, with the sleeve off screen or Now Playing open, the album plays at once
+  platter, then spins up and moves its own arm from the arm state. Closing Now Playing mid-scene (✕, Esc, or the player
+  bar cover) cancels the animation immediately, restores the hidden sleeve, releases the deck and starts the loaded album
+  without reopening Now Playing. At Motion None, with the sleeve off screen or Now Playing open, the album plays at once
   and Now Playing opens; the album already playing just opens it.
 
 ### UI tests

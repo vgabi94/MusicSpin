@@ -18,7 +18,11 @@ public partial class NowPlayingView : UserControl
     public NowPlayingView()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => ReportCoverPixels(Deck.CoverPixels);
+        DataContextChanged += (_, _) =>
+        {
+            ReportCoverPixels(Deck.CoverPixels);
+            ReportBackdropSettings();
+        };
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -36,6 +40,7 @@ public partial class NowPlayingView : UserControl
         }
 
         _coverPixels = Deck.GetObservable(DeckHost.CoverPixelsProperty).Subscribe(new AnonymousObserver<int>(ReportCoverPixels));
+        ReportBackdropSettings();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -52,6 +57,24 @@ public partial class NowPlayingView : UserControl
         if (pixels > 0 && DataContext is MainWindowViewModel viewModel)
         {
             viewModel.NowPlaying.CoverPixels = pixels;
+        }
+    }
+
+    private void ReportBackdropSettings()
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (this.TryFindResource("NowPlayingBackgroundPixels", out var px) && px is int pixels && pixels > 0)
+        {
+            viewModel.NowPlaying.BackdropPixels = pixels;
+        }
+
+        if (this.TryFindResource("NowPlayingBackgroundBlur", out var b) && b is double blur && blur > 0)
+        {
+            viewModel.NowPlaying.BackdropBlur = blur;
         }
     }
 }

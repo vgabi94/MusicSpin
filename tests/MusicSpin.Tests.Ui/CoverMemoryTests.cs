@@ -255,9 +255,12 @@ public sealed class CoverMemoryTests
             var labels = covers.Leases.Where(kv => covers.LeasePixels.GetValueOrDefault(kv.Key) == labelPixels).Select(kv => kv.Value).ToList();
             Assert.Equal([(SampleLibrary.AlbumId(album), CoverSize.Medium)], labels);
             Assert.DoesNotContain(covers.Leases.Values, l => l.Size == CoverSize.Large);
-            Assert.Equal(2, covers.Leases.Values.Count(l => l.Size == CoverSize.Small)); // the background's and the player bar's
+            Assert.Equal(1, covers.Leases.Values.Count(l => l.Size == CoverSize.Small)); // only the player bar's: the background drops its small lease once blurred
             Assert.All(covers.Leases.Values.Where(l => l.Size == CoverSize.Small), l => Assert.Equal(SampleLibrary.AlbumId(album), l.AlbumId));
         }
+
+        Assert.Equal(20, app.ViewModel.NowPlaying.BackdropsMade);
+        Assert.Equal(19, app.ViewModel.NowPlaying.BackdropsDisposed);
     }
 
     [AvaloniaFact]

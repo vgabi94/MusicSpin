@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MusicSpin.App.Controls;
 using MusicSpin.App.Services;
+using MusicSpin.App.Theming;
 using MusicSpin.Core;
 using MusicSpin.Core.Library;
 using MusicSpin.Core.Playback;
@@ -64,13 +65,19 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
     private readonly Notices _notices;
     private readonly FavoritesViewModel _favorites;
     private readonly RadioViewModel _radio;
+    private readonly IUiDispatcher _ui;
     private string? _albumId;
     private readonly OwedReads _owed;
     private bool _shown;
     private bool _deckHeld;
     private CoverLease? _cover;
-    private CoverLease? _backdrop;
+    private Bitmap? _blurredBackdrop;
     private int _coverReads; // the latest read of the large cover wins: an older one finishing later is let go
+    private int _backdropReads;
+    private int _albumReads;
+    private bool _albumLoading;
+    private bool _albumLoaded;
+    private Task? _albumTask;
 
     public NowPlayingViewModel(PlayerViewModel player, RadioViewModel radio, ILibraryService library, ICoverService covers, FavoritesViewModel favorites,
         Notices notices, TimeProvider time, IUiDispatcher ui)
@@ -81,9 +88,11 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
         ArgumentNullException.ThrowIfNull(covers);
         ArgumentNullException.ThrowIfNull(favorites);
         ArgumentNullException.ThrowIfNull(notices);
+        ArgumentNullException.ThrowIfNull(ui);
         _player = player;
         _library = library;
         _covers = covers;
+        _ui = ui;
         _owed = new OwedReads(time, ui);
         _notices = notices;
         _favorites = favorites;
@@ -153,9 +162,21 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
 
     private static int LabelPixelsFor(int platterPixels) => platterPixels > 0 ? (int)Math.Ceiling(platterPixels * LabelScale) : 0;
 
-    /// <summary>The cover, small: the blurred background is made from it once per album (a blurred image needs few pixels).</summary>
+    /// <summary>The blurred backdrop image (built off the UI thread once per album, disposed when replaced).</summary>
     [ObservableProperty]
     public partial Bitmap? BackdropCover { get; private set; }
+
+    /// <summary>Side length in pixels of the blurred backdrop (Styles/Metrics.axaml: NowPlayingBackgroundPixels).</summary>
+    public int BackdropPixels { get; set; } = BlurredCover.DefaultPixels;
+
+    /// <summary>Gaussian blur sigma in backdrop pixels (Styles/Metrics.axaml: NowPlayingBackgroundBlur).</summary>
+    public double BackdropBlur { get; set; } = BlurredCover.DefaultBlur;
+
+    /// <summary>How many blurred backdrops were built (tests verify once per album).</summary>
+    internal int BackdropsMade { get; private set; }
+
+    /// <summary>How many replaced or stale blurred backdrops were disposed (tests verify no leaks).</summary>
+    internal int BackdropsDisposed { get; private set; }
 
     [ObservableProperty]
     public partial IReadOnlyList<NowPlayingTrackViewModel> Tracks { get; private set; } = [];
@@ -194,24 +215,56 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
 
     /// <summary>
     /// Shows the playing track's library album (<paramref name="albumId"/>; null: a file outside the library, shown with
-    /// the player's own title and artist). When <paramref name="prefetchedTracks"/> is supplied (the turntable scene
-    /// already read them), the duplicate track query is skipped.
+    /// the player's own title and artist). Duplicate requests for an album already loaded or in flight are coalesced, and
+    /// prefetched metadata/tracks from the turntable scene skip redundant library reads.
     /// </summary>
-    public async Task ShowAlbumAsync(string? albumId, IReadOnlyList<TrackSummary>? prefetchedTracks = null)
+    public Task ShowAlbumAsync(string? albumId, IReadOnlyList<TrackSummary>? prefetchedTracks = null, AlbumSummary? prefetchedAlbum = null)
+    {
+        if (albumId is not null && string.Equals(_albumId, albumId, StringComparison.Ordinal))
+        {
+            if (_albumLoaded)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (_albumLoading && _albumTask is { } inFlight)
+            {
+                return inFlight;
+            }
+        }
+
+        var task = ShowAlbumCoreAsync(albumId, prefetchedTracks, prefetchedAlbum);
+        if (albumId is not null && _albumLoading)
+        {
+            _albumTask = task;
+        }
+
+        return task;
+    }
+
+    private async Task ShowAlbumCoreAsync(string? albumId, IReadOnlyList<TrackSummary>? prefetchedTracks, AlbumSummary? prefetchedAlbum)
     {
 #if PERF_MARKERS
         using var span = Perf.Begin(Perf.NowPlayingShow);
         span.Tag("library", albumId is null ? 0 : 1);
 #endif
+        var albumRead = ++_albumReads;
         _albumId = albumId;
         _shown = albumId is not null;
         if (albumId is null)
         {
+            _albumLoading = false;
+            _albumLoaded = false;
+            _albumTask = null;
+            _backdropReads++;
             (Title, ArtistLine, AlbumArtist, Tracks) = (_player.Album ?? _player.Title, _player.Artist, _player.Artist, []);
             ShowCover(null, ++_coverReads);
             ShowBackdrop(null);
             return;
         }
+
+        _albumLoading = true;
+        _albumLoaded = false;
 
         // The cover is asked for now but awaited apart: it waits out a busy library on its own (see CoverService).
         var read = ++_coverReads;
@@ -223,21 +276,31 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
         {
             await _notices.GuardAsync(async () =>
             {
-                IReadOnlyList<AlbumSummary> albums;
+                AlbumSummary? album;
                 IReadOnlyList<TrackSummary> tracks;
                 try
                 {
-                    var albumsRead = _library.AlbumsAsync();
-                    if (prefetchedTracks is not null)
+                    if (prefetchedAlbum is not null && prefetchedTracks is not null)
                     {
-                        albums = await albumsRead.ConfigureAwait(true);
+                        album = prefetchedAlbum;
                         tracks = prefetchedTracks;
+                    }
+                    else if (prefetchedTracks is not null)
+                    {
+                        album = await _library.AlbumAsync(albumId).ConfigureAwait(true);
+                        tracks = prefetchedTracks;
+                    }
+                    else if (prefetchedAlbum is not null)
+                    {
+                        album = prefetchedAlbum;
+                        tracks = await _library.AlbumTracksAsync(albumId).ConfigureAwait(true);
                     }
                     else
                     {
-                        var tracksRead = _library.AlbumTracksAsync(albumId);
-                        await Task.WhenAll(albumsRead, tracksRead).ConfigureAwait(true);
-                        (albums, tracks) = (albumsRead.Result, tracksRead.Result);
+                        var albumReadTask = _library.AlbumAsync(albumId);
+                        var tracksReadTask = _library.AlbumTracksAsync(albumId);
+                        await Task.WhenAll(albumReadTask, tracksReadTask).ConfigureAwait(true);
+                        (album, tracks) = (albumReadTask.Result, tracksReadTask.Result);
                     }
                 }
                 catch (Exception ex) when (OwedReads.IsBusy(ex))
@@ -260,12 +323,11 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
                     throw;
                 }
 
-                if (_albumId != albumId)
+                if (_albumId != albumId || albumRead != _albumReads)
                 {
                     return;
                 }
 
-                var album = albums.FirstOrDefault(a => a.Id == albumId);
                 Title = album?.Title ?? _player.Album;
                 // "artist · year · total running time" (#193), each left out when unknown.
                 var length = tracks.Sum(t => Math.Max(0, t.DurationSeconds));
@@ -286,10 +348,20 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
                 var lease = await cover.ConfigureAwait(true);
                 taken = true;
                 ShowCover(lease, read);
+                if (_albumId == albumId && albumRead == _albumReads)
+                {
+                    _albumLoaded = true;
+                }
             }).ConfigureAwait(true);
         }
         finally
         {
+            if (albumRead == _albumReads)
+            {
+                _albumLoading = false;
+                _albumTask = null;
+            }
+
             if (!taken)
             {
                 _ = LetGoAsync(cover); // not shown (another album wanted, or the album not read): let go once it comes
@@ -343,15 +415,27 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
         }
     }
 
-    /// <summary>Shows <paramref name="lease"/>'s small cover behind, and lets go of the one it replaces once it shows.</summary>
-    private void ShowBackdrop(CoverLease? lease)
+    /// <summary>Shows <paramref name="blurred"/> behind Now Playing, and disposes the one it replaces on the next UI turn.</summary>
+    private void ShowBackdrop(Bitmap? blurred, bool disposeImmediately = false)
     {
-        var old = _backdrop;
-        _backdrop = lease;
-        BackdropCover = lease?.Bitmap;
-        if (!ReferenceEquals(old, lease))
+        var old = _blurredBackdrop;
+        _blurredBackdrop = blurred;
+        BackdropCover = blurred;
+        if (old is not null && !ReferenceEquals(old, blurred))
         {
-            old?.Dispose();
+            if (disposeImmediately)
+            {
+                old.Dispose();
+                BackdropsDisposed++;
+            }
+            else
+            {
+                _ui.Post(() =>
+                {
+                    old.Dispose();
+                    BackdropsDisposed++;
+                });
+            }
         }
     }
 
@@ -372,12 +456,12 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
     }
 
     /// <summary>
-    /// The small cover the background is made from, on its own: a slow or failing one doesn't hold up the large cover (the
-    /// record's label), nor the other way round. The last album asked for wins; a cover that can't be read leaves the
-    /// background plain (the large one, read from the same file, says why if it fails too).
+    /// Builds the blurred backdrop off the UI thread from the small cover, on its own: a slow or failing one doesn't hold
+    /// up the label cover, nor the other way round. The last album asked for wins; stale or replaced bitmaps are disposed.
     /// </summary>
     private async Task ShowBackdropAsync(string albumId, Task<CoverLease?> backdrop)
     {
+        var read = ++_backdropReads;
         if (!backdrop.IsCompleted)
         {
             ShowBackdrop(null); // not the last album's background under this one meanwhile
@@ -393,13 +477,36 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
             small = null;
         }
 
-        if (_albumId == albumId)
+        Bitmap? blurred = null;
+        try
         {
-            ShowBackdrop(small);
+            if (small is not null && _albumId == albumId && read == _backdropReads)
+            {
+                blurred = await BlurredCover.MakeAsync(small.Bitmap, BackdropPixels, BackdropBlur).ConfigureAwait(true);
+            }
         }
-        else
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or ObjectDisposedException)
+        {
+            blurred = null;
+        }
+        finally
         {
             small?.Dispose();
+        }
+
+        if (_albumId == albumId && read == _backdropReads)
+        {
+            if (blurred is not null)
+            {
+                BackdropsMade++;
+            }
+
+            ShowBackdrop(blurred);
+        }
+        else if (blurred is not null)
+        {
+            blurred.Dispose();
+            BackdropsDisposed++;
         }
     }
 
@@ -411,6 +518,7 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
     {
         if (_albumId == albumId)
         {
+            _backdropReads++;
             (Title, ArtistLine, AlbumArtist, Tracks) = (_player.Album ?? _player.Title, _player.Artist, _player.Artist, []);
             ShowCover(null, ++_coverReads);
             ShowBackdrop(null);
@@ -420,9 +528,15 @@ public sealed partial class NowPlayingViewModel : LayerViewModel, IDisposable
     /// <summary>Stops the reads owed to a busy library (the window closes).</summary>
     public void Dispose()
     {
+        _albumReads++;
+        _backdropReads++;
+        _albumId = null;
+        _albumLoading = false;
+        _albumLoaded = false;
+        _albumTask = null;
         _owed.Dispose();
         ShowCover(null, ++_coverReads);
-        ShowBackdrop(null);
+        ShowBackdrop(null, disposeImmediately: true);
     }
 
     /// <summary>

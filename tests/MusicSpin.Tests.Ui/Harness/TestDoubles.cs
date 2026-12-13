@@ -165,6 +165,22 @@ internal sealed class StubLibrary : ILibraryService
     public Task<IReadOnlyList<TrackSummary>> TracksAsync(CancellationToken cancellationToken = default)
         => Read<IReadOnlyList<TrackSummary>>(nameof(TracksAsync), () => [.. Tracks]);
 
+    public Task<AlbumSummary?> AlbumAsync(string albumId, CancellationToken cancellationToken = default)
+    {
+        Reads[nameof(AlbumAsync)] = ReadsOf(nameof(AlbumAsync)) + 1;
+        if (Failures.TryGetValue(nameof(AlbumAsync), out var failure))
+        {
+            return Task.FromException<AlbumSummary?>(failure);
+        }
+
+        if (AlbumsFailure is { } albumsFailure)
+        {
+            return Task.FromException<AlbumSummary?>(new MusicSpinException(AlbumsFailureCode, albumsFailure));
+        }
+
+        return Task.FromResult(Albums.FirstOrDefault(a => a.Id == albumId));
+    }
+
     public Task<IReadOnlyList<TrackSummary>> AlbumTracksAsync(string albumId, CancellationToken cancellationToken = default)
         => Read<IReadOnlyList<TrackSummary>>(nameof(AlbumTracksAsync), () => [.. Tracks.Where(t => t.AlbumId == albumId)]);
 
@@ -509,7 +525,11 @@ internal sealed class StubCovers(Func<string, Bitmap?>? cover = null, Func<strin
         return lease;
     }
 
-    public Task<Rgb?> AccentAsync(string albumId) => Task.FromResult(accent?.Invoke(albumId));
+    /// <summary>Set: accent extraction fails with this.</summary>
+    public Exception? AccentFailure { get; set; }
+
+    public Task<Rgb?> AccentAsync(string albumId)
+        => AccentFailure is { } failure ? Task.FromException<Rgb?>(failure) : Task.FromResult(accent?.Invoke(albumId));
 
     public void Observe(string albumId, ICoverObserver observer)
     {

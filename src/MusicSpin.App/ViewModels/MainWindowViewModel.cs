@@ -79,7 +79,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
             services.Ui, () => ReloadAsync());
         Audio = new AudioSettingsViewModel(services.AudioDevices, services.Settings, Player, Menu, Notices, PlayerBar.Volume);
         Settings = new SettingsViewModel(services.Settings, services.Appearance, SpinClock, Notices, Library, Audio);
-        Scene = new TurntableSceneViewModel(Player, NowPlaying, services.Library, services.Covers, Settings, services.Time, services.Ui, Notices);
+        Scene = new TurntableSceneViewModel(Player, NowPlaying, services.Library, services.Covers, services.Appearance, Settings, services.Time, services.Ui, Notices);
         AlbumsPage = new AlbumsPageViewModel(services.Library, services.Covers, Player, Radio, SpinClock, NowPlaying, Scene, Menu, Playlists, Notices, Settings,
             services.Time);
         TracksPage = new TracksPageViewModel(services.Library, services.Covers, Player, Radio, Menu, Playlists, Favorites, Notices);

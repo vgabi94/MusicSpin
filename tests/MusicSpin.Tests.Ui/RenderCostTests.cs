@@ -221,19 +221,17 @@ public sealed class RenderCostTests
 
     // ---- #124: the blurred background --------------------------------------------------------------------------
 
-    private static BlurredCover Blurrer(AppHarness app) => Assert.IsType<BlurredCover>(app.Window.FindResource("BlurredBackdrop"));
-
     [AvaloniaFact]
     public async Task The_blurred_background_is_made_once_per_album_and_drawn_with_no_live_blur()
     {
         await using var app = await OpenAsync();
-        var blurrer = Blurrer(app);
-        var made = blurrer.Made;
+        var made = app.ViewModel.NowPlaying.BackdropsMade;
         await PlayAsync(app);
         app.ViewModel.NowPlaying.Open();
         Gui.FinishAnimations(900);
+        await Gui.UntilAsync(() => app.ViewModel.NowPlaying.BackdropCover is not null, "the blurred background");
         var background = Gui.Find<Image>(app.Window, "Backdrop");
-        Assert.Equal(made + 1, blurrer.Made);
+        Assert.Equal(made + 1, app.ViewModel.NowPlaying.BackdropsMade);
         var image = Assert.IsAssignableFrom<Bitmap>(background.Source);
         Assert.Null(background.Effect); // already blurred: nothing is blurred per frame
         Assert.True(image.PixelSize.Width <= 64, $"{image.PixelSize}: small, stretched");
@@ -243,13 +241,15 @@ public sealed class RenderCostTests
         await PlayAsync(app, Album, track: 2, PlayerState.Paused);
         app.Window.Width -= 200;
         Gui.Settle();
-        Assert.Equal(made + 1, blurrer.Made);
+        Assert.Equal(made + 1, app.ViewModel.NowPlaying.BackdropsMade);
         Assert.Same(image, background.Source);
 
-        // Another album: a new one.
+        // Another album: a new one, and the replaced blurred bitmap is disposed.
         await PlayAsync(app, 7);
         await Gui.UntilAsync(() => !ReferenceEquals(image, background.Source) && background.Source is not null, "the new background");
-        Assert.Equal(made + 2, blurrer.Made);
+        Gui.Settle();
+        Assert.Equal(made + 2, app.ViewModel.NowPlaying.BackdropsMade);
+        Assert.True(app.ViewModel.NowPlaying.BackdropsDisposed >= 1, "the replaced blurred backdrop should be disposed");
     }
 
     [AvaloniaFact]
@@ -351,10 +351,11 @@ public sealed class RenderCostTests
     public async Task Smoked_Acrylic_shows_the_same_made_background_through_its_plinth_with_no_blur_of_its_own()
     {
         await using var app = await OpenAsync("acrylic");
-        var made = Blurrer(app).Made;
+        var made = app.ViewModel.NowPlaying.BackdropsMade;
         await PlayAsync(app);
         app.ViewModel.NowPlaying.Open();
         Gui.FinishAnimations(900);
+        await Gui.UntilAsync(() => app.ViewModel.NowPlaying.BackdropCover is not null, "the blurred background");
         var background = Gui.Find<Image>(app.Window, "Backdrop");
         var deck = Assert.IsType<KitDeckView>(Gui.Find<DeckHost>(app.Window, "Deck").Deck);
         var glass = deck.GetVisualDescendants().OfType<BackdropView>().Single();
@@ -362,6 +363,32 @@ public sealed class RenderCostTests
         Assert.Same(background, glass.Source);
         Assert.NotNull(background.Source);
         Assert.Null(glass.Effect);
-        Assert.Equal(made + 1, Blurrer(app).Made); // one image, drawn twice: no second pass of its own
+        Assert.Equal(made + 1, app.ViewModel.NowPlaying.BackdropsMade); // one image, drawn twice: no second pass of its own
+    }
+
+    [AvaloniaFact]
+    public async Task BlurredCover_MakeAsync_builds_off_thread_crops_center_and_preserves_channels()
+    {
+        var cover = TestImages.Bitmap(TestImages.Png(128, 64, (x, _) => x < 32 ? SKColors.Red : x < 96 ? new SKColor(20, 40, 220) : SKColors.Lime));
+
+        using var made = Assert.IsAssignableFrom<Bitmap>(await BlurredCover.MakeAsync(cover, 16, 1.5));
+
+        Assert.Equal(new PixelSize(16, 16), made.PixelSize);
+        using var png = new MemoryStream();
+        made.Save(png, new PngBitmapEncoderOptions());
+        using var decoded = SKBitmap.Decode(png.ToArray());
+        var center = decoded.GetPixel(8, 8);
+        Assert.True(center.Blue > 200 && center.Red < 40 && center.Green < 60, $"expected blue middle square without R/B swap, got {center}");
+    }
+
+    [AvaloniaTheory]
+    [Trait("Category", "Unhappy")]
+    [InlineData(0)]
+    [InlineData(-8)]
+    public async Task BlurredCover_MakeAsync_returns_null_for_non_positive_pixels(int pixels)
+    {
+        var cover = TestImages.Bitmap(TestImages.Cover(32));
+
+        Assert.Null(await BlurredCover.MakeAsync(cover, pixels, 1.5));
     }
 }

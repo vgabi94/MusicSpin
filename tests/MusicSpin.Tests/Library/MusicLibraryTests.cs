@@ -219,6 +219,38 @@ public sealed class MusicLibraryTests : LibraryTestBase
     }
 
     [Fact]
+    public void AlbumById_returns_the_matching_album_and_null_for_an_unknown_id()
+    {
+        LibraryTestData.CreateSmallLibrary(Music);
+        AddAndScan();
+        using var library = OpenRead();
+
+        var albums = library.Albums(new AlbumQuery()).Items;
+        Assert.NotEmpty(albums);
+        foreach (var expected in albums)
+        {
+            var found = library.AlbumById(expected.Id);
+            Assert.NotNull(found);
+            Assert.Equal((expected.Id, expected.Title, expected.AlbumArtist, expected.Year, expected.TrackCount),
+                (found.Id, found.Title, found.AlbumArtist, found.Year, found.TrackCount));
+        }
+
+        Assert.Null(library.AlbumById("does-not-exist"));
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public void AlbumById_rejects_null_or_empty_id()
+    {
+        LibraryTestData.CreateSmallLibrary(Music);
+        AddAndScan();
+        using var library = OpenRead();
+
+        Assert.Throws<ArgumentNullException>(() => library.AlbumById(null!));
+        Assert.Throws<ArgumentException>(() => library.AlbumById(string.Empty));
+    }
+
+    [Fact]
     public void Search_finds_artists_albums_and_tracks()
     {
         LibraryTestData.CreateSmallLibrary(Music);

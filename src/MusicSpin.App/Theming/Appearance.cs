@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
 using MusicSpin.App.Services;
@@ -140,18 +141,63 @@ public sealed class Appearance(Application application) : IAppearance
     private void ApplyAccent()
     {
         var (accent, ink) = ColorsFor(_base, Theme);
-        application.Resources["AccentBrush"] = new SolidColorBrush(ToColor(accent));
-        application.Resources["AccentInkBrush"] = new SolidColorBrush(ToColor(ink));
-        application.Resources["AccentTintBrush"] = new SolidColorBrush(Color.FromArgb(TintAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentFlashBrush"] = new SolidColorBrush(Color.FromArgb(FlashAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentWashBrush"] = new SolidColorBrush(Color.FromArgb(WashAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentHighlightBrush"] = new SolidColorBrush(Color.FromArgb(HighlightAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentRingBrush"] = new SolidColorBrush(Color.FromArgb(RingAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentStrongRingBrush"] = new SolidColorBrush(Color.FromArgb(StrongRingAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentChipBrush"] = new SolidColorBrush(Color.FromArgb(ChipAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentLiveBrush"] = new SolidColorBrush(Color.FromArgb(LiveAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentHoverBrush"] = new SolidColorBrush(Color.FromArgb(HoverAlpha, accent.R, accent.G, accent.B));
-        application.Resources["AccentGlowBrush"] = Glow(accent);
+        var merged = application.Resources.MergedDictionaries;
+        AccentResources? existing = null;
+        for (var i = 0; i < merged.Count; i++)
+        {
+            if (merged[i] is AccentResources found)
+            {
+                existing = found;
+                break;
+            }
+        }
+
+        if (existing is not null)
+        {
+            existing.Update(accent, ink);
+            return;
+        }
+
+        var provider = new AccentResources();
+        provider.Update(accent, ink);
+        merged.Add(provider);
+    }
+
+    /// <summary>
+    /// Holds the 12 derived accent brushes in one merged resource provider so updating an album accent fires a single
+    /// resource-change notification instead of 12 full-tree invalidation waves (and zero when the colours are unchanged).
+    /// </summary>
+    private sealed class AccentResources : ResourceProvider
+    {
+        private readonly Dictionary<object, object?> _brushes = new(12);
+        private (Rgb Accent, Rgb Ink)? _current;
+
+        public override bool HasResources => _brushes.Count > 0;
+
+        public override bool TryGetResource(object key, ThemeVariant? theme, out object? value) => _brushes.TryGetValue(key, out value);
+
+        public void Update(Rgb accent, Rgb ink)
+        {
+            if (_current == (accent, ink))
+            {
+                return;
+            }
+
+            _current = (accent, ink);
+            _brushes["AccentBrush"] = new SolidColorBrush(ToColor(accent));
+            _brushes["AccentInkBrush"] = new SolidColorBrush(ToColor(ink));
+            _brushes["AccentTintBrush"] = new SolidColorBrush(Color.FromArgb(TintAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentFlashBrush"] = new SolidColorBrush(Color.FromArgb(FlashAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentWashBrush"] = new SolidColorBrush(Color.FromArgb(WashAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentHighlightBrush"] = new SolidColorBrush(Color.FromArgb(HighlightAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentRingBrush"] = new SolidColorBrush(Color.FromArgb(RingAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentStrongRingBrush"] = new SolidColorBrush(Color.FromArgb(StrongRingAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentChipBrush"] = new SolidColorBrush(Color.FromArgb(ChipAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentLiveBrush"] = new SolidColorBrush(Color.FromArgb(LiveAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentHoverBrush"] = new SolidColorBrush(Color.FromArgb(HoverAlpha, accent.R, accent.G, accent.B));
+            _brushes["AccentGlowBrush"] = Glow(accent);
+            RaiseResourcesChanged();
+        }
     }
 
     /// <summary>The live station's wash: the accent at 16% top left, gone by 70% of the way down (160deg).</summary>

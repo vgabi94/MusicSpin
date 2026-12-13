@@ -41,7 +41,7 @@ public static class AccentColors
     public static Rgb? Base(IEnumerable<(Rgb Color, byte Alpha)> pixels)
     {
         ArgumentNullException.ThrowIfNull(pixels);
-        var buckets = new Dictionary<int, (long R, long G, long B, int Count)>();
+        var buckets = new Bucket[4096];
         var total = 0;
         foreach (var (c, alpha) in pixels)
         {
@@ -50,24 +50,93 @@ public static class AccentColors
                 continue;
             }
 
-            var key = ((c.R >> 4) << 8) | ((c.G >> 4) << 4) | (c.B >> 4);
-            var b = buckets.GetValueOrDefault(key);
-            buckets[key] = (b.R + c.R, b.G + c.G, b.B + c.B, b.Count + 1);
+            ref var bucket = ref buckets[((c.R >> 4) << 8) | ((c.G >> 4) << 4) | (c.B >> 4)];
+            bucket.R += c.R;
+            bucket.G += c.G;
+            bucket.B += c.B;
+            bucket.Count++;
             total++;
         }
 
+        return PickFromBuckets(buckets, total);
+    }
+
+    /// <summary>
+    /// Fast raw-pixel overload of <see cref="Base(IEnumerable{ValueTuple{Rgb, byte}})"/> over tightly or strided
+    /// 32-bit BGRA/RGBA pixel memory (avoids per-pixel native <c>SKBitmap.GetPixel</c> calls).
+    /// </summary>
+    public static Rgb? Base(ReadOnlySpan<byte> pixels, int width, int height, int rowBytes, bool isBgra)
+    {
+        if (width <= 0 || height <= 0 || rowBytes < width * 4)
+        {
+            return null;
+        }
+
+        var required = ((long)(height - 1) * rowBytes) + (width * 4);
+        if (pixels.Length < required)
+        {
+            return null;
+        }
+
+        var buckets = new Bucket[4096];
+        var total = 0;
+        var rOffset = isBgra ? 2 : 0;
+        var bOffset = isBgra ? 0 : 2;
+        for (var y = 0; y < height; y++)
+        {
+            var row = pixels.Slice(y * rowBytes, width * 4);
+            for (var x = 0; x < row.Length; x += 4)
+            {
+                if (row[x + 3] < 128)
+                {
+                    continue;
+                }
+
+                var r = row[x + rOffset];
+                var g = row[x + 1];
+                var b = row[x + bOffset];
+                ref var bucket = ref buckets[((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)];
+                bucket.R += r;
+                bucket.G += g;
+                bucket.B += b;
+                bucket.Count++;
+                total++;
+            }
+        }
+
+        return PickFromBuckets(buckets, total);
+    }
+
+    private static Rgb? PickFromBuckets(Bucket[] buckets, int total)
+    {
         if (total == 0)
         {
             return null;
         }
 
-        var averages = buckets.Values
-            .Select(b => (Color: new Rgb((byte)(b.R / b.Count), (byte)(b.G / b.Count), (byte)(b.B / b.Count)), b.Count))
-            .OrderByDescending(b => b.Count)
-            .ToList();
-        var prominent = averages.Where(b => b.Count >= total * ProminentShare).ToList();
+        var averages = new List<(Rgb Color, int Count)>();
+        for (var i = 0; i < buckets.Length; i++)
+        {
+            var b = buckets[i];
+            if (b.Count > 0)
+            {
+                averages.Add((new Rgb((byte)(b.R / b.Count), (byte)(b.G / b.Count), (byte)(b.B / b.Count)), b.Count));
+            }
+        }
+
+        averages.Sort((x, y) => y.Count.CompareTo(x.Count));
+        var threshold = total * ProminentShare;
+        var prominent = averages.Where(b => b.Count >= threshold).ToList();
         return (prominent.Count > 0 ? prominent : averages.Take(8).ToList())
             .OrderByDescending(b => b.Color.Saturation).ThenByDescending(b => b.Count).First().Color;
+    }
+
+    private struct Bucket
+    {
+        public long R;
+        public long G;
+        public long B;
+        public int Count;
     }
 
     /// <summary>The accent: <paramref name="color"/> mixed 80% with white.</summary>
