@@ -384,7 +384,7 @@ public sealed class CoverService : ICoverService
 
                 Interlocked.Increment(ref _accentsComputed);
                 using var bitmap = SKBitmap.Decode(path);
-                return (bitmap is null ? null : AccentColors.Base(Pixels(bitmap)), path);
+                return (bitmap is null ? null : AccentOf(bitmap), path);
             }).ConfigureAwait(false);
             lock (_gate)
             {
@@ -680,16 +680,15 @@ public sealed class CoverService : ICoverService
         }
     }
 
-    private static IEnumerable<(Rgb, byte)> Pixels(SKBitmap bitmap)
+    private static Rgb? AccentOf(SKBitmap bitmap)
     {
-        for (var y = 0; y < bitmap.Height; y++)
+        if (bitmap.ColorType is SKColorType.Bgra8888 or SKColorType.Rgba8888)
         {
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                var c = bitmap.GetPixel(x, y);
-                yield return (new Rgb(c.Red, c.Green, c.Blue), c.Alpha);
-            }
+            return AccentColors.Base(bitmap.GetPixelSpan(), bitmap.Width, bitmap.Height, bitmap.RowBytes, isBgra: bitmap.ColorType == SKColorType.Bgra8888);
         }
+
+        using var rgba = bitmap.Copy(SKColorType.Rgba8888);
+        return rgba is null ? null : AccentColors.Base(rgba.GetPixelSpan(), rgba.Width, rgba.Height, rgba.RowBytes, isBgra: false);
     }
 
     /// <summary>A cached read: its task and, once loaded, the image file it came from (null: no cover).</summary>

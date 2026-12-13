@@ -46,6 +46,9 @@ public interface ILibraryService
 
     Task<IReadOnlyList<AlbumSummary>> AlbumsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The album with id <paramref name="albumId"/>, or null when it isn't in the library.</summary>
+    Task<AlbumSummary?> AlbumAsync(string albumId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<TrackSummary>> TracksAsync(CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<TrackSummary>> AlbumTracksAsync(string albumId, CancellationToken cancellationToken = default);
@@ -168,6 +171,9 @@ public sealed class LibraryService : ILibraryService, IDisposable
 
         return (IReadOnlyList<AlbumSummary>)all.Select(ToSummary).ToList();
     }, cancellationToken);
+
+    public Task<AlbumSummary?> AlbumAsync(string albumId, CancellationToken cancellationToken = default)
+        => Read(library => library.AlbumById(albumId) is { } album ? ToSummary(album) : null, cancellationToken);
 
     public Task<IReadOnlyList<TrackSummary>> TracksAsync(CancellationToken cancellationToken = default)
         => Read(library => (IReadOnlyList<TrackSummary>)AllTracks(library, new TrackQuery()), cancellationToken);

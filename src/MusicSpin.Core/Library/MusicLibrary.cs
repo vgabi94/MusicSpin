@@ -337,6 +337,13 @@ public sealed partial class MusicLibrary : IDisposable
         });
     }
 
+    /// <summary>The album with id <paramref name="albumId"/>, or null when no album has it.</summary>
+    public AlbumRecord? AlbumById(string albumId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(albumId);
+        return Guard(() => _db.Albums.FindById(albumId));
+    }
+
     public Page<ArtistRecord> Artists(ArtistQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);

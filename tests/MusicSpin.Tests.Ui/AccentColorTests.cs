@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -298,6 +299,105 @@ public sealed class AccentColorTests
         finally
         {
             TempDir.TryDelete(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 12)]
+    [InlineData(false, 8)]
+    public void Span_overload_matches_sequence_for_bgra_rgba_and_padded_stride(bool isBgra, int paddingBytes)
+    {
+        const int width = 20;
+        const int height = 10;
+        var rowBytes = (width * 4) + paddingBytes;
+        var bytes = new byte[rowBytes * height];
+        var seq = new List<(Rgb, byte)>(width * height);
+        for (var y = 0; y < height; y++)
+        {
+            var row = y * rowBytes;
+            for (var x = 0; x < width; x++)
+            {
+                var (color, alpha) = x < 14
+                    ? (new Rgb(90, 90, 90), (byte)255)
+                    : x < 17
+                        ? (new Rgb(232, 106, 60), (byte)255)
+                        : (new Rgb(170, 180, 200), (byte)255);
+                seq.Add((color, alpha));
+                var i = row + (x * 4);
+                bytes[i] = isBgra ? color.B : color.R;
+                bytes[i + 1] = color.G;
+                bytes[i + 2] = isBgra ? color.R : color.B;
+                bytes[i + 3] = alpha;
+            }
+
+            // Fill stride padding with bright neon values that must be ignored.
+            for (var p = width * 4; p < rowBytes; p++)
+            {
+                bytes[row + p] = 255;
+            }
+        }
+
+        Assert.Equal(AccentColors.Base(seq), AccentColors.Base(bytes, width, height, rowBytes, isBgra));
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public void Span_overload_returns_null_for_empty_invalid_or_transparent_buffers()
+    {
+        Assert.Null(AccentColors.Base([], 0, 10, 0, isBgra: true));
+        Assert.Null(AccentColors.Base([], 10, 0, 40, isBgra: true));
+        Assert.Null(AccentColors.Base(new byte[16], 4, 4, 8, isBgra: true)); // rowBytes < width * 4
+        Assert.Null(AccentColors.Base(new byte[12], 4, 4, 16, isBgra: false)); // buffer shorter than rowBytes * height
+        Assert.Null(AccentColors.Base(new byte[4 * 4 * 4], 4, 4, 16, isBgra: true)); // all transparent (alpha == 0)
+    }
+
+    [AvaloniaFact]
+    public void Appearance_batches_accent_updates_into_one_resource_change_and_skips_unchanged_colors()
+    {
+        var app = Application.Current!;
+        var appearance = new Appearance(app);
+        var changes = 0;
+        void OnChanged(object? sender, ResourcesChangedEventArgs e) => changes++;
+        app.ResourcesChanged += OnChanged;
+        try
+        {
+            appearance.SetTheme(AppTheme.Dark);
+            appearance.SetAccent(null);
+            changes = 0;
+
+            var blue = new Rgb(40, 120, 220);
+            appearance.SetAccent(blue);
+            Assert.Equal(1, changes); // single batched MergedDictionaries replacement, not 12 resource writes
+
+            var (expectedAccent, expectedInk) = appearance.ColorsFor(blue, AppTheme.Dark);
+            Assert.Equal(Color.FromRgb(expectedAccent.R, expectedAccent.G, expectedAccent.B),
+                Assert.IsAssignableFrom<ISolidColorBrush>(app.FindResource("AccentBrush")).Color);
+            Assert.Equal(Color.FromRgb(expectedInk.R, expectedInk.G, expectedInk.B),
+                Assert.IsAssignableFrom<ISolidColorBrush>(app.FindResource("AccentInkBrush")).Color);
+
+            // Re-applying the same accent (e.g. FindPlayingAlbumAsync after Scene prefetch) emits zero notifications.
+            appearance.SetAccent(blue);
+            Assert.Equal(1, changes);
+
+            // Switching to default via grey and then via null resolves to the same effective (accent, ink): only 1 change.
+            appearance.SetAccent(new Rgb(128, 128, 128));
+            Assert.Equal(2, changes);
+            appearance.SetAccent(null);
+            Assert.Equal(2, changes);
+
+            // Switching to Light theme updates AccentInkBrush as expected.
+            appearance.SetTheme(AppTheme.Light);
+            var (_, lightInk) = appearance.ColorsFor(null, AppTheme.Light);
+            Assert.Equal(Color.FromRgb(lightInk.R, lightInk.G, lightInk.B),
+                Assert.IsAssignableFrom<ISolidColorBrush>(app.FindResource("AccentInkBrush")).Color);
+        }
+        finally
+        {
+            app.ResourcesChanged -= OnChanged;
+            appearance.SetTheme(AppTheme.Dark);
+            appearance.SetAccent(null);
         }
     }
 }

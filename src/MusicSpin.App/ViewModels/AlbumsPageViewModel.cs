@@ -551,7 +551,7 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         => _menu.Show(Enum.GetValues<AlbumGrouping>().Select(g => MenuEntryViewModel.Of(g.ToString(), () => Grouping = g, g == Grouping)));
 
     /// <summary>A click on a card or a sleeve: plays the album from its first track; the album playing opens Now Playing instead.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task OpenAlbum(AlbumItemViewModel album)
     {
         ArgumentNullException.ThrowIfNull(album);
@@ -565,7 +565,7 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
     }
 
     /// <summary>The card's Play button: plays or pauses the loaded album; another album starts from its first track.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task TogglePlayAlbum(AlbumItemViewModel album)
     {
         ArgumentNullException.ThrowIfNull(album);
@@ -573,7 +573,7 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
     }
 
     /// <summary>A click on a crate record: the front one plays (as a card does); one behind comes to the front.</summary>
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task OpenRecord(CrateRecordViewModel record)
     {
         ArgumentNullException.ThrowIfNull(record);

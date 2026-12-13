@@ -141,10 +141,11 @@ public sealed class BusyLibraryTests : IAsyncDisposable
         var vm = await CreateAsync();
         _library.AlbumsFailure = LibraryService.BusyMessage;
         await PlayAsync(20);
-        await _ui.UntilAsync(() => vm.PlayingAlbumId == "album0002" && _library.AlbumReads >= 2, "Now Playing's read refused");
+        await _ui.UntilAsync(() => vm.PlayingAlbumId == "album0002" && _library.ReadsOf(nameof(StubLibrary.AlbumAsync)) >= 1, "Now Playing's read refused");
         _ui.Run();
         Assert.Empty(vm.NowPlaying.Tracks);
         Assert.Null(vm.Banner);
+        Assert.Equal(1, _library.AlbumReads); // never re-reads the whole album catalogue
 
         _library.AlbumsFailure = null;
         _time.Advance(LibraryService.PollInterval);
@@ -159,16 +160,16 @@ public sealed class BusyLibraryTests : IAsyncDisposable
         var vm = await CreateAsync();
         _library.AlbumsFailure = LibraryService.BusyMessage;
         await PlayAsync(10);
-        await _ui.UntilAsync(() => vm.PlayingAlbumId == "album0001" && _library.AlbumReads >= 2, "album 1's read refused");
+        await _ui.UntilAsync(() => vm.PlayingAlbumId == "album0001" && _library.ReadsOf(nameof(StubLibrary.AlbumAsync)) >= 1, "album 1's read refused");
         _library.AlbumsFailure = null;
         await PlayAsync(20);
         await _ui.UntilAsync(() => vm.NowPlaying.Title == "Album 2", "album 2 shown");
-        var reads = _library.AlbumReads;
+        var reads = _library.ReadsOf(nameof(StubLibrary.AlbumAsync));
 
         _time.Advance(LibraryService.PollInterval);
         _ui.Run();
         Assert.Equal("Album 2", vm.NowPlaying.Title); // album 1's owed read doesn't run, or replace it
-        Assert.Equal(reads, _library.AlbumReads);
+        Assert.Equal(reads, _library.ReadsOf(nameof(StubLibrary.AlbumAsync)));
     }
 
     [AvaloniaFact]
@@ -193,5 +194,35 @@ public sealed class BusyLibraryTests : IAsyncDisposable
         Assert.Same(blue, vm.NowPlaying.Cover);
         Assert.Equal(Blue, _appearance.Accent);
         Assert.Null(vm.Banner);
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task ShowAlbumAsync_retries_after_a_failed_read_and_skips_redundant_reads_once_loaded()
+    {
+        var vm = await CreateAsync();
+        _library.Failures[nameof(StubLibrary.AlbumAsync)] = StubLibrary.Corrupt();
+
+        await vm.NowPlaying.ShowAlbumAsync("album0001");
+        _ui.Run();
+        Assert.Empty(vm.NowPlaying.Tracks);
+        Assert.Equal(1, _library.ReadsOf(nameof(StubLibrary.AlbumAsync)));
+        Assert.NotNull(vm.Banner);
+
+        // Clearing the error allows a retry for the same albumId (dedup does not suppress failed reads).
+        _library.Failures.Remove(nameof(StubLibrary.AlbumAsync));
+        await vm.NowPlaying.ShowAlbumAsync("album0001");
+        _ui.Run();
+        Assert.Single(vm.NowPlaying.Tracks);
+        Assert.Equal("Album 1", vm.NowPlaying.Title);
+        Assert.Equal(2, _library.ReadsOf(nameof(StubLibrary.AlbumAsync)));
+
+        // Calling ShowAlbumAsync again for the already-loaded album is a no-op.
+        var tracksBefore = vm.NowPlaying.Tracks;
+        await vm.NowPlaying.ShowAlbumAsync("album0001");
+        _ui.Run();
+        Assert.Same(tracksBefore, vm.NowPlaying.Tracks);
+        Assert.Equal(2, _library.ReadsOf(nameof(StubLibrary.AlbumAsync)));
+        Assert.Equal(1, _library.AlbumReads); // never scanned all albums
     }
 }
