@@ -12,6 +12,11 @@
         <Setter Property="BorderThickness" Value="{StaticResource HairlineTop}" />
         <Setter Property="Padding" Value="{StaticResource PlayerBarPadding}" />
     </Style>
+    <!-- Tooltips along the bottom bar open above their control so they never flip over the pointer (#218). -->
+    <Style Selector="Border.playerBar :is(Control)">
+        <Setter Property="ToolTip.Placement" Value="Top" />
+        <Setter Property="ToolTip.VerticalOffset" Value="{StaticResource PlayerBarToolTipOffset}" />
+    </Style>
     <!--
       The song, at least its width and up to the middle; the volume, the transport and the analyzer, as wide as the room
       allows up to a limit, then centred; the format and the buttons (#133, #189).
@@ -33,6 +38,7 @@
     <Style Selector="Panel.mini">
         <Setter Property="Width" Value="{StaticResource MiniWidth}" />
         <Setter Property="Height" Value="{StaticResource MiniHeight}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
     <Style Selector="Panel.mini > controls|CoverView">
         <Setter Property="Width" Value="{StaticResource MiniCoverSize}" />

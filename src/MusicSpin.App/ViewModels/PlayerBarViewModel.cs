@@ -143,11 +143,11 @@ public sealed partial class PlayerBarViewModel : ObservableObject, IDisposable
 
     public bool IsQueueOpen => _queue.IsOpen;
 
-    /// <summary>The cover: opens Now Playing (once something is loaded).</summary>
+    /// <summary>The cover: opens Now Playing (once something is loaded), or closes it if already open.</summary>
     [RelayCommand]
     private void OpenNowPlaying()
     {
-        if (Player.HasTrack)
+        if (Player.HasTrack || _nowPlaying.IsOpen)
         {
             _nowPlaying.Toggle();
         }
