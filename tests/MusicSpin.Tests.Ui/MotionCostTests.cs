@@ -479,17 +479,45 @@ public sealed class MotionCostTests
     }
 
     [AvaloniaFact]
-    public async Task Settings_still_previews_of_the_designs_hold_no_images()
+    public async Task Settings_turntable_uses_lightweight_previews_without_live_kit_decks()
     {
         await using var app = await OpenAsync();
         app.ShowSettingsPage("Turntable");
         app.ViewModel.Settings.Open();
         Gui.FinishAnimations(Settled);
 
-        var previews = Gui.All<KitDeckView>(app.Window).ToList();
-        Assert.NotEmpty(previews);
-        Assert.All(previews.SelectMany(d => d.GetVisualDescendants()).OfType<Control>().Where(c => c.Classes.Contains("soft")),
-            c => Assert.False(FromImage(c)));
+        var dialog = Gui.Find<Border>(app.Window, "Dialog");
+        Assert.Empty(Gui.All<KitDeckView>(dialog));
+        Assert.Empty(Gui.All<Avalonia.Svg.Svg>(dialog));
+        Assert.Empty(Gui.All<SvgShadow>(dialog));
+        Assert.Empty(Gui.All<DeckText>(dialog));
+        Assert.Single(Gui.All<VinylView>(dialog)); // only Classic's lightweight preview
+
+        var previews = Gui.All<DeckPreview>(dialog).ToList();
+        Assert.Equal(6, previews.Count);
+        var darkBitmaps = previews.ToDictionary(p => p.Design!, p => p.CurrentBitmap);
+        Assert.All(darkBitmaps.Values, Assert.NotNull);
+
+        // Switching pages and returning reuses the exact same cached bitmaps.
+        app.ShowSettingsPage("Shelf");
+        app.ShowSettingsPage("Turntable");
+        var reopened = Gui.All<DeckPreview>(dialog).ToList();
+        Assert.Equal(6, reopened.Count);
+        Assert.All(reopened, p => Assert.Same(darkBitmaps[p.Design!], p.CurrentBitmap));
+
+        // Switching theme swaps to the Light preview assets and back cleanly.
+        app.ViewModel.Settings.SetTheme(AppTheme.Light);
+        Gui.Settle();
+        var lightBitmaps = reopened.ToDictionary(p => p.Design!, p => p.CurrentBitmap);
+        Assert.All(lightBitmaps, kv =>
+        {
+            Assert.NotNull(kv.Value);
+            Assert.NotSame(darkBitmaps[kv.Key], kv.Value);
+        });
+
+        app.ViewModel.Settings.SetTheme(AppTheme.Dark);
+        Gui.Settle();
+        Assert.All(reopened, p => Assert.Same(darkBitmaps[p.Design!], p.CurrentBitmap));
     }
 
     [AvaloniaTheory]
@@ -1058,6 +1086,239 @@ public sealed class MotionCostTests
             using var frame = window.CaptureRenderedFrame();
             Assert.NotNull(frame);
             Assert.Equal(0, shadow.Builds);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    // ---- #234: dialog open animation caching, DeckPreview unhappy paths, DeckText lazy layout & detach ----------
+
+    [AvaloniaFact]
+    public async Task Opening_a_dialog_caches_it_through_DialogInAnimation_and_releases_once_settled()
+    {
+        await using var app = await OpenAsync();
+        app.ShowSettingsPage("Turntable");
+
+        // First open (even before SettingsView's template was ever applied): cached on frame 0 and stays cached.
+        app.ViewModel.Settings.Open();
+        Gui.Settle();
+        var dialog = Gui.Find<Border>(app.Window, "Dialog");
+        Assert.True(FromImage(dialog));
+        Assert.True(CompositorCache(dialog).HasCache);
+
+        // Advance past Cue=0% (Opacity=0) so the compositor allocates its cache layer once, then stays completely stable.
+        app.Advance(UiTime.Frame);
+        var baseline = CompositorCache(dialog);
+        Assert.True(baseline.HasCache);
+        Assert.NotNull(baseline.Layer);
+
+        // Advance through DialogInAnimation (180 ms): cache stays active and never re-rasterizes.
+        for (var i = 0; i < 6; i++)
+        {
+            app.Advance(UiTime.Frame);
+            Assert.True(FromImage(dialog));
+            var current = CompositorCache(dialog);
+            Assert.Same(baseline.Layer, current.Layer);
+            Assert.Equal(baseline.Version, current.Version);
+        }
+
+        Gui.FinishAnimations(Settled);
+        Assert.False(FromImage(dialog));
+        Assert.False(CompositorCache(dialog).HasCache);
+
+        // About dialog shares Border.dialog and gets the same animation cache.
+        app.ViewModel.Settings.Close();
+        Gui.Settle();
+        app.ViewModel.About.ShowAboutCommand.Execute(null);
+        Gui.Settle();
+        var about = Gui.Find<Border>(app.Window, "AboutBox");
+        Assert.True(FromImage(about));
+        Assert.True(CompositorCache(about).HasCache);
+        Gui.FinishAnimations(Settled);
+        Assert.False(FromImage(about));
+        Assert.False(CompositorCache(about).HasCache);
+    }
+
+    [AvaloniaFact]
+    public async Task Halfway_through_DialogInAnimation_the_cached_dialog_and_its_shadow_match_live_rendering()
+    {
+        var (cached, dialogBounds) = await CaptureMidOpenAsync(live: false);
+        var (live, _) = await CaptureMidOpenAsync(live: true);
+        using (cached)
+        using (live)
+        {
+            // Scaling the 1:1 cached bitmap by ~0.99 resamples 1px borders and text edges slightly differently than live vectors.
+            AssertSame(cached, live, "dialog-in-cached", channelTolerance: 16, pixelTolerance: 0.012);
+
+            // Outside the dialog border itself, the full 60px BoxShadow halo must stay unclipped and match live pixel-for-pixel.
+            var shadowDiffs = 0;
+            var outer = dialogBounds.Inflate(84);
+            var inner = dialogBounds.Inflate(2);
+            for (var y = Math.Max(0, (int)outer.Top); y < Math.Min(cached.Height, (int)outer.Bottom); y++)
+            {
+                for (var x = Math.Max(0, (int)outer.Left); x < Math.Min(cached.Width, (int)outer.Right); x++)
+                {
+                    if (inner.Contains(new Point(x, y)))
+                    {
+                        continue;
+                    }
+
+                    var (a, b) = (cached.GetPixel(x, y), live.GetPixel(x, y));
+                    if (Math.Abs(a.Red - b.Red) > 12 || Math.Abs(a.Green - b.Green) > 12 || Math.Abs(a.Blue - b.Blue) > 12)
+                    {
+                        shadowDiffs++;
+                    }
+                }
+            }
+
+            Assert.Equal(0, shadowDiffs);
+        }
+
+        static async Task<(SKBitmap Frame, Rect Bounds)> CaptureMidOpenAsync(bool live)
+        {
+            await using var app = await OpenAsync(live: live, theme: AppTheme.Light);
+            if (live)
+            {
+                app.Window.Styles.Add(new Style(x => x.OfType<Border>().Class("dialog"))
+                {
+                    Setters = { new Setter(Animate.CacheProperty, null) },
+                });
+                RenderOptions.SetRequiresFullOpacityHandling(Gui.Find<Grid>(app.Window, "ShellGrid"), true);
+            }
+
+            app.ShowSettingsPage("Turntable");
+            app.ViewModel.Settings.Open();
+            Frames(app, 5); // ~80 ms into the 180 ms DialogInAnimation (partial opacity + scale + translate)
+            var dialog = Gui.Find<Border>(app.Window, "Dialog");
+            Assert.Equal(!live, FromImage(dialog));
+            Assert.InRange(dialog.Opacity, 0.05, 0.99);
+            return (Snapshots.Capture(app.Window), Gui.BoundsIn(app.Window, dialog));
+        }
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task Interrupting_DialogInAnimation_or_using_Motion_None_never_leaves_a_dialog_cached()
+    {
+        await using var app = await OpenAsync();
+        try
+        {
+            // Interrupt mid-animation by closing and reopening immediately.
+            app.ViewModel.Settings.Open();
+            Frames(app, 3);
+            var dialog = Gui.Find<Border>(app.Window, "Dialog");
+            Assert.True(FromImage(dialog));
+            app.ViewModel.Settings.Close();
+            app.ViewModel.Settings.Open();
+            Frames(app, 3);
+            Assert.True(FromImage(dialog));
+            Gui.FinishAnimations(Settled);
+            Assert.False(FromImage(dialog));
+            Assert.False(CompositorCache(dialog).HasCache);
+
+            // Interrupt mid-animation by switching to Motion None and reopening: cache clears immediately.
+            app.ViewModel.Settings.Close();
+            app.ViewModel.Settings.Open();
+            Frames(app, 2);
+            Assert.True(FromImage(dialog));
+            app.ViewModel.Settings.SetMotion(MotionMode.None);
+            app.ViewModel.Settings.Close();
+            app.ViewModel.Settings.Open();
+            Gui.Settle();
+            Assert.False(FromImage(dialog));
+            Assert.False(CompositorCache(dialog).HasCache);
+        }
+        finally
+        {
+            app.ViewModel.Settings.SetMotion(MotionMode.Smooth);
+        }
+    }
+
+    [AvaloniaTheory]
+    [Trait("Category", "Unhappy")]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("does-not-exist")]
+    public void DeckPreview_handles_missing_or_unknown_designs_without_throwing(string? design)
+    {
+        var preview = new DeckPreview { Design = design, Width = 88, Height = 72 };
+        var window = new Window { Width = 120, Height = 100, Content = preview };
+        window.Show();
+        try
+        {
+            Gui.Settle();
+            using var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            Assert.Null(preview.CurrentBitmap);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void DeckText_shapes_once_on_initial_layout_moves_without_reshaping_and_disposes_on_detach()
+    {
+        var text = new DeckText
+        {
+            Text = "MUSIC SPIN",
+            FontFamily = new FontFamily("Inter"),
+            FontSize = 28,
+            FontWeight = FontWeight.SemiBold,
+            LetterSpacing = 8,
+            Anchor = TextAnchor.Middle,
+            X = 200,
+            Y = 100,
+            Foreground = Brushes.White,
+        };
+        Assert.Equal(0, text.LayoutsBuilt);
+        Assert.False(text.HasLayout);
+
+        var canvas = new Canvas { Width = 400, Height = 200, Children = { text } };
+        var window = new Window { Width = 400, Height = 200, Content = canvas };
+        window.Show();
+        try
+        {
+            Gui.Settle();
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.Equal(1, text.LayoutsBuilt);
+            Assert.True(text.HasLayout);
+            var initialLeft = Canvas.GetLeft(text);
+            var initialTop = Canvas.GetTop(text);
+            Assert.Equal(text.Origin.X, initialLeft, 6);
+            Assert.Equal(text.Origin.Y, initialTop, 6);
+
+            // Moving X, Y or Anchor updates canvas placement without rebuilding TextLayout.
+            text.X = 250;
+            text.Y = 140;
+            text.Anchor = TextAnchor.End;
+            Gui.Settle();
+            Assert.Equal(1, text.LayoutsBuilt);
+            Assert.Equal(text.Origin.X, Canvas.GetLeft(text), 6);
+            Assert.Equal(text.Origin.Y, Canvas.GetTop(text), 6);
+            Assert.NotEqual(initialLeft, Canvas.GetLeft(text));
+            Assert.NotEqual(initialTop, Canvas.GetTop(text));
+
+            // Detaching disposes the native TextLayout; re-attaching rebuilds cleanly.
+            canvas.Children.Remove(text);
+            Gui.Settle();
+            Assert.False(text.HasLayout);
+
+            canvas.Children.Add(text);
+            Gui.Settle();
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.True(text.HasLayout);
+            Assert.Equal(2, text.LayoutsBuilt);
         }
         finally
         {

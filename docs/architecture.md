@@ -121,7 +121,7 @@ src/MusicSpin.App/
 │                          TrimFirstPanel (a text that trims before the badge after it), ShelfSleeve and CrateRecord
 │                          (the shelf's and the crates' 3D, drawn with Projection: CSS-style 4×4 transforms), DeckView
 │                          (a turntable design's deck; ClassicDeckView, PlatterView; KitDeckView for the studies'
-│                          designs, with DeckText and BackdropView), DeckHost (builds and scales the chosen
+│                          designs, with DeckText, DeckPreview and BackdropView), DeckHost (builds and scales the chosen
 │                          design's deck), SlidePanel (Now Playing's slide or fade, the queue drawer's
 │                          slide), QueueSource (what a right-click or a drag acts on),
 │                          SceneFlight and SceneSource (the scene's travelling sleeve and where it starts), RadioIcon
@@ -506,9 +506,13 @@ src/MusicSpin.App/
   The arm turns from `RestAngle` to `PlayAngle` about its pivot, or slides `CarriageTravel` units in along rails
   (Linear Tracking), lifted 3.5% larger until it lowers. Lights follow the deck's `:spinning`, `:armOn` and `:armDown`
   pseudo-classes, as the studies' CSS follows `.spinning`, `.arm-on` and `.arm-down`. Names are `DeckText` (placed by
-  baseline, as SVG text) in the designs' bundled fonts. Smoked Acrylic can't blur what is behind it (Avalonia has no
-  backdrop filter), so `BackdropView` draws Now Playing's blurred cover and veil again where they are, clipped to the
-  plinth, under the smoke.
+  baseline, as SVG text, shaped lazily once per measure and disposed on detach) in the designs' bundled fonts. Smoked
+  Acrylic can't blur what is behind it (Avalonia has no backdrop filter), so `BackdropView` draws Now Playing's blurred
+  cover and veil again where they are, clipped to the plinth, under the smoke. Settings › Turntable › Design shows each
+  study design through `DeckPreview` (pre-rendered 2× HiDPI PNGs in `Assets/Decks/Previews/`, cached once per design
+  and theme) instead of live 1320 × 1080 `KitDeckView` instances, and `Border.dialog` draws through `DialogMotionCache`
+  (`Animate.Cache`) while `DialogInAnimation` runs so its 60 px `BoxShadow` rasterizes once rather than re-blurring on
+  every animation frame (#234).
 - **Turntable scene.** Choosing an album on the albums page (a card, a shelf sleeve, a crate record) carries its record
   onto the deck before it plays (`TurntableSceneViewModel`, the mockup's `playOnTurntable`). Tracks, album metadata,
   cover and accent colour are prefetched before flight so Now Playing and the accent are ready before the fade-in with

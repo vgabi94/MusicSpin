@@ -532,7 +532,10 @@ public sealed class DeckDesignTests
         Assert.Equal((ArmState.Lowered, true), (deck.Arm, deck.IsSpinning));
         Assert.Same(app.ViewModel.NowPlaying.Cover, deck.Label);
         Assert.Equal(design, new SettingsStore(app.Data).Load().TurntableDesign);
-        Assert.Single(card.GetVisualDescendants().OfType<KitDeckView>()); // its card shows the design itself, small
+        var preview = Assert.Single(card.GetVisualDescendants().OfType<DeckPreview>());
+        Assert.Equal(design, preview.Design);
+        Assert.NotNull(preview.CurrentBitmap);
+        Assert.Empty(card.GetVisualDescendants().OfType<KitDeckView>());
     }
 
     [AvaloniaFact]
@@ -690,5 +693,105 @@ public sealed class DeckDesignTests
 
         var name = state == PlayerState.Playing ? "playing" : "parked";
         Snapshots.Match(app.Window, Gui.Find<DeckHost>(app.Window, "Deck"), $"deck-{design}-{name}-{theme.ToString().ToLowerInvariant()}");
+    }
+
+    public static TheoryData<string, AppTheme> PreviewAssets { get; } = Previews();
+
+    private static TheoryData<string, AppTheme> Previews()
+    {
+        var data = new TheoryData<string, AppTheme>();
+        foreach (var design in Kit.Keys)
+        {
+            data.Add(design, AppTheme.Dark);
+            data.Add(design, AppTheme.Light);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Each pre-rendered Settings thumbnail (<c>Assets/Decks/Previews/&lt;id&gt;-&lt;theme&gt;.png</c>) matches the live
+    /// parked <see cref="KitDeckView"/> rendered at 2× HiDPI (#234). Rerun with <c>MUSICSPIN_UPDATE_SNAPSHOTS=1</c> after
+    /// changing a deck's drawing or theme tokens.
+    /// </summary>
+    [AvaloniaTheory]
+    [MemberData(nameof(PreviewAssets))]
+    public void Pre_rendered_deck_preview_matches_live_parked_deck(string design, AppTheme theme)
+    {
+        var themeKey = theme == AppTheme.Light ? "light" : "dark";
+        var assetPath = System.IO.Path.Combine(AppDirectory(), "Assets", "Decks", "Previews", $"{design}-{themeKey}.png");
+        using var actual = RenderPreview(design, theme);
+        Assert.Equal((176, 144), (actual.Width, actual.Height));
+        Assert.True(actual.GetPixel(0, 0).Alpha < 255, "rounded plinth corner stays partly transparent");
+
+        if (Snapshots.Updating)
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(assetPath)!);
+            Snapshots.Save(actual, assetPath);
+            return;
+        }
+
+        var result = Snapshots.Compare(actual, assetPath, System.IO.Path.Combine(Snapshots.FailureDirectory, $"deck-preview-{design}-{themeKey}"),
+            channelTolerance: 24, pixelTolerance: 0.005);
+        Assert.True(result.Matches, $"Deck preview '{design}-{themeKey}': {result.Problem}");
+    }
+
+    private static SKBitmap RenderPreview(string design, AppTheme theme)
+    {
+        var app = Application.Current!;
+        var width = (double)app.FindResource("DeckPreviewWidth")!;
+        var height = (double)app.FindResource("DeckPreviewHeight")!;
+
+        var viewbox = new Viewbox
+        {
+            Width = width,
+            Height = height,
+            Child = new KitDeckView
+            {
+                Theme = (ControlTheme)app.FindResource(Kit[design].Theme)!,
+            },
+        };
+        var window = new Window
+        {
+            Width = width,
+            Height = height,
+            RequestedThemeVariant = theme == AppTheme.Light ? ThemeVariant.Light : ThemeVariant.Dark,
+            Content = viewbox,
+        };
+        window.SetRenderScaling(2);
+        window.Show();
+        try
+        {
+            Gui.FinishAnimations(Settled);
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            using var rtb = new Avalonia.Media.Imaging.RenderTargetBitmap(
+                new PixelSize((int)Math.Round(width * 2), (int)Math.Round(height * 2)),
+                new Vector(192, 192));
+            rtb.Render(viewbox);
+            using var png = new MemoryStream();
+            rtb.Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            return SKBitmap.Decode(png.ToArray());
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static string AppDirectory()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var app = System.IO.Path.Combine(dir.FullName, "src", "MusicSpin.App");
+            if (Directory.Exists(app))
+            {
+                return app;
+            }
+        }
+
+        throw new DirectoryNotFoundException("src/MusicSpin.App not found above the test output.");
     }
 }

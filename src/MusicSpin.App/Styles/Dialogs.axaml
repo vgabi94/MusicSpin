@@ -5,6 +5,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:MusicSpin.App.Controls"
+        xmlns:theming="using:MusicSpin.App.Theming"
         xmlns:views="using:MusicSpin.App.Views"
         xmlns:vm="using:MusicSpin.App.ViewModels">
     <!-- Over the whole window: a light dim that closes the dialog when clicked. -->
@@ -33,6 +34,7 @@
         <Setter Property="BorderThickness" Value="{StaticResource DialogBorderThickness}" />
         <Setter Property="CornerRadius" Value="{StaticResource DialogRadius}" />
         <Setter Property="BoxShadow" Value="0 24 60 0 #AA000000" />
+        <Setter Property="theming:Animate.Cache" Value="{StaticResource DialogMotionCache}" />
         <!-- A user control clips to its bounds, which would cut the dialog's shadow off. -->
         <Setter Property="ClipToBounds" Value="False" />
         <Setter Property="KeyboardNavigation.TabNavigation" Value="Cycle" />
@@ -208,8 +210,8 @@
     <Style Selector="StackPanel.designRow">
         <Setter Property="Spacing" Value="{StaticResource DesignRowSpacing}" />
     </Style>
-    <!-- A design from the deck studies, small: its own deck, parked, not taking the pointer. -->
-    <Style Selector="Viewbox.deckPreview">
+    <!-- A design from the deck studies, small: a pre-rendered thumbnail, parked, not taking the pointer (#234). -->
+    <Style Selector="controls|DeckPreview">
         <Setter Property="Width" Value="{StaticResource DeckPreviewWidth}" />
         <Setter Property="Height" Value="{StaticResource DeckPreviewHeight}" />
         <Setter Property="IsHitTestVisible" Value="False" />
