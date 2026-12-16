@@ -160,6 +160,55 @@ public sealed class TaskbarThumbnailTests
         Assert.Equal(calls, thumbnail.Calls.Count);
     }
 
+    [AvaloniaFact]
+    public async Task Multiple_state_changes_in_one_status_coalesce_into_a_single_taskbar_update()
+    {
+        await using var app = await AppHarness.OpenAsync(new AppOptions { Scripted = true });
+        var thumbnail = Attach(app);
+        Assert.Equal(["add"], thumbnail.Calls);
+
+        // One status applies HasTrack, QueueLength, QueueIndex, IsPlaying and PreviousToolTip together.
+        app.Scripted!.SetQueue(["One", "Two"]);
+        await app.Scripted.PushAsync("stateChanged");
+        await Gui.UntilAsync(() => Button(thumbnail, ThumbButtonId.PlayPause).Glyph == ThumbGlyph.Pause, "playing");
+
+        Assert.Equal(["add", "update"], thumbnail.Calls);
+        Assert.All(thumbnail.Shown!, b => Assert.True(b.IsEnabled));
+    }
+
+    [Fact]
+    public void Pending_taskbar_operation_coalesces_updates_and_never_downgrades_an_unapplied_add()
+    {
+        var pending = new PendingTaskbarOperation<string>();
+        Assert.False(pending.TryTake(out _, out _));
+
+        // Burst of updates keeps only the latest payload.
+        pending.EnqueueUpdate("v1");
+        pending.EnqueueUpdate("v2");
+        Assert.True(pending.TryTake(out var isAdd, out var payload));
+        Assert.False(isAdd);
+        Assert.Equal("v2", payload);
+        Assert.False(pending.HasPending);
+
+        // An update arriving before Add ran keeps IsAdd == true with the newest payload.
+        pending.EnqueueAdd("initial");
+        pending.EnqueueUpdate("newer");
+        Assert.True(pending.TryTake(out isAdd, out payload));
+        Assert.True(isAdd);
+        Assert.Equal("newer", payload);
+
+        // Explorer restart (Add) overrides a pending Update.
+        pending.EnqueueUpdate("old");
+        pending.EnqueueAdd("restarted");
+        Assert.True(pending.TryTake(out isAdd, out payload));
+        Assert.True(isAdd);
+        Assert.Equal("restarted", payload);
+
+        pending.EnqueueUpdate("dropped");
+        pending.Clear();
+        Assert.False(pending.TryTake(out _, out _));
+    }
+
     // ---- what a click does -------------------------------------------------------------------------------------
 
     [AvaloniaFact]
@@ -266,6 +315,23 @@ public sealed class TaskbarThumbnailTests
     }
 
     [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task An_asynchronous_taskbar_failure_turns_the_buttons_off()
+    {
+        await using var app = await OpenAsync();
+        var thumbnail = Attach(app);
+        var bridge = app.ViewModel.Taskbar!;
+
+        thumbnail.RaiseFailed();
+        Assert.True(bridge.IsOff);
+        var calls = thumbnail.Calls.Count;
+
+        await PlayBothAsync(app);
+        thumbnail.RaiseReady();
+        Assert.Equal(calls, thumbnail.Calls.Count);
+    }
+
+    [AvaloniaFact]
     public async Task Closing_the_window_lets_go_of_the_taskbar()
     {
         var app = await OpenAsync();
@@ -335,11 +401,15 @@ public sealed class TaskbarThumbnailTests
 
         public event EventHandler<int>? Clicked;
 
+        public event EventHandler? Failed;
+
         public void RaiseReady()
         {
             IsReady = true;
             Ready?.Invoke(this, EventArgs.Empty);
         }
+
+        public void RaiseFailed() => Failed?.Invoke(this, EventArgs.Empty);
 
         public void Click(ThumbButtonId id) => Click((int)id);
 

@@ -159,6 +159,40 @@ public sealed class DataFolderTests : LibraryTestBase
         Assert.False(new SettingsStore(Data).TryCreate(new AppSettings { Volume = 0.1 }));
         Assert.Equal(0.5, new SettingsStore(Data).Load().Volume);
     }
+
+    [Fact]
+    public void Writability_check_is_cached_and_invalidates_when_the_folder_changes()
+    {
+        var dir = new DataDirectory(Path.Combine(Root, "cached-writable"), DataDirectorySource.Override);
+
+        Assert.Equal(0, AppPaths.WriteProbeCount(dir));
+        Assert.True(AppPaths.IsWritable(dir, out var error));
+        Assert.Null(error);
+        Assert.Equal(1, AppPaths.WriteProbeCount(dir));
+
+        // Repeated checks on the unchanged folder reuse the cache without creating another probe file.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(AppPaths.IsWritable(dir, out error));
+            Assert.Null(error);
+            AppPaths.EnsureWritable(dir);
+        }
+
+        Assert.Equal(1, AppPaths.WriteProbeCount(dir));
+
+        // Explicit invalidation forces a fresh probe.
+        AppPaths.InvalidateWritableCache(dir);
+        Assert.True(AppPaths.IsWritable(dir, out _));
+        Assert.Equal(2, AppPaths.WriteProbeCount(dir));
+
+        // Replacing the folder with a file invalidates the cached result immediately.
+        Directory.Delete(dir.Path, recursive: true);
+        File.WriteAllText(dir.Path, "blocked");
+        Assert.False(AppPaths.IsWritable(dir, out error));
+        Assert.Contains("file", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(MusicSpinErrorCode.DataDirectoryNotWritable,
+            Assert.Throws<MusicSpinException>(() => AppPaths.EnsureWritable(dir)).Code);
+    }
 }
 
 [Trait("Category", "Unhappy")]

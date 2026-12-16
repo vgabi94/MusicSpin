@@ -69,6 +69,76 @@ public static class WindowsSmtc
         _ => null,
     };
 
+    /// <summary>Which SMTC surfaces actually need to be written for an update.</summary>
+    [Flags]
+    public enum UpdateParts
+    {
+        None = 0,
+        Status = 1,
+        Display = 2,
+        Thumbnail = 4,
+        Timeline = 8,
+        All = Status | Display | Thumbnail | Timeline,
+    }
+
+    /// <summary>
+    /// Computes which SMTC calls are needed to move from <paramref name="previous"/> to <paramref name="current"/>.
+    /// Volume-only updates (not represented in SMTC) yield <see cref="UpdateParts.None"/>; pause/resume skips the
+    /// display updater and thumbnail file I/O; metadata changes with the same cover skip thumbnail I/O.
+    /// </summary>
+    public static UpdateParts Diff(Fields? previous, Fields current, bool seeked)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        if (previous is null)
+        {
+            return UpdateParts.All;
+        }
+
+        var parts = UpdateParts.None;
+        if (previous.Status != current.Status)
+        {
+            parts |= UpdateParts.Status;
+        }
+
+        var coverChanged = !string.Equals(previous.CoverFile, current.CoverFile, StringComparison.Ordinal);
+        var metadataChanged = !string.Equals(previous.Title, current.Title, StringComparison.Ordinal)
+                              || !string.Equals(previous.Artist, current.Artist, StringComparison.Ordinal)
+                              || !string.Equals(previous.Album, current.Album, StringComparison.Ordinal);
+        if (coverChanged || metadataChanged)
+        {
+            parts |= UpdateParts.Display;
+            if (coverChanged)
+            {
+                parts |= UpdateParts.Thumbnail;
+            }
+        }
+
+        if (seeked || previous.EndTicks != current.EndTicks || previous.Status != current.Status || metadataChanged)
+        {
+            parts |= UpdateParts.Timeline;
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Coalesces a newer <see cref="MediaInfo"/> on top of an unapplied <paramref name="pending"/> update so a burst of
+    /// updates sends only the latest state without losing a <see cref="MediaInfo.Seeked"/> flag on the same track.
+    /// </summary>
+    public static MediaInfo Coalesce(MediaInfo? pending, MediaInfo incoming)
+    {
+        ArgumentNullException.ThrowIfNull(incoming);
+        if (pending is { Seeked: true }
+            && !incoming.Seeked
+            && string.Equals(pending.TrackId, incoming.TrackId, StringComparison.Ordinal)
+            && string.Equals(pending.Title, incoming.Title, StringComparison.Ordinal))
+        {
+            return incoming with { Seeked = true };
+        }
+
+        return incoming;
+    }
+
     /// <summary>A timeline request (the scrubber in the Windows flyout): the current track only, inside it.</summary>
     public static MediaCommand? PositionRequest(long ticks, string? trackId, long endTicks)
         => trackId is null || ticks < 0 || (endTicks > 0 && ticks > endTicks)

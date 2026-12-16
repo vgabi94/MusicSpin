@@ -42,9 +42,73 @@ public interface ITaskbarThumbnail : IDisposable
     /// <summary>A thumbnail button was clicked, with its id (not always one of ours). Raised on the UI thread.</summary>
     event EventHandler<int>? Clicked;
 
+    /// <summary>An asynchronous taskbar call failed and turned the buttons off. Raised on the UI thread.</summary>
+    event EventHandler? Failed
+    {
+        add { }
+        remove { }
+    }
+
     /// <summary>Adds the buttons, once per <see cref="Ready"/>. Throws when the taskbar refuses them.</summary>
     void Add(IReadOnlyList<ThumbButton> buttons);
 
     /// <summary>Shows a change in the buttons added. Throws when the taskbar refuses it.</summary>
     void Update(IReadOnlyList<ThumbButton> buttons);
+}
+
+/// <summary>
+/// Platform-neutral coalescing state for pending taskbar COM calls (#236): merges bursts of <c>Update</c> calls into
+/// the latest snapshot, while never downgrading an unapplied <c>Add</c> (after <c>TaskbarButtonCreated</c>) to an
+/// <c>Update</c>.
+/// </summary>
+internal struct PendingTaskbarOperation<T>
+{
+    public bool HasPending { get; private set; }
+
+    public bool IsAdd { get; private set; }
+
+    public T? Payload { get; private set; }
+
+    public void EnqueueAdd(T payload)
+    {
+        HasPending = true;
+        IsAdd = true;
+        Payload = payload;
+    }
+
+    public void EnqueueUpdate(T payload)
+    {
+        if (!HasPending)
+        {
+            HasPending = true;
+            IsAdd = false;
+        }
+
+        // Preserve IsAdd == true if an Add is still pending so Explorer receives ThumbBarAddButtons first with the latest state.
+        Payload = payload;
+    }
+
+    public bool TryTake(out bool isAdd, out T payload)
+    {
+        if (!HasPending)
+        {
+            isAdd = false;
+            payload = default!;
+            return false;
+        }
+
+        isAdd = IsAdd;
+        payload = Payload!;
+        HasPending = false;
+        IsAdd = false;
+        Payload = default;
+        return true;
+    }
+
+    public void Clear()
+    {
+        HasPending = false;
+        IsAdd = false;
+        Payload = default;
+    }
 }

@@ -30,6 +30,7 @@ public static class AppComposition
         var ui = new AvaloniaUiDispatcher();
         var library = new LibraryService(directory, time);
         var resizer = new SkiaCoverResizer();
+        var resolvedLog = log ?? AppLog.For(directory);
         return new AppServices(
             new SettingsService(directory, initialSettings),
             library,
@@ -39,9 +40,9 @@ public static class AppComposition
             time,
             ui,
             startupWarning,
-            MediaControlsFactory.Create(directory, library, resizer))
+            MediaControlsFactory.Create(directory, library, resizer, resolvedLog))
         {
-            Log = log ?? AppLog.For(directory),
+            Log = resolvedLog,
         };
     }
 
@@ -83,7 +84,7 @@ public static class AppComposition
         if (OperatingSystem.IsWindows())
         {
             // Before the window shows: its taskbar button is made then, and says so (#142).
-            viewModel.AttachTaskbar(WindowsTaskbarThumbnail.TryCreate(window, services.Log));
+            viewModel.AttachTaskbar(WindowsTaskbarThumbnail.TryCreate(window, services.Log, services.Ui));
         }
 
         if (Environment.GetEnvironmentVariable(FpsVariable) == "1")

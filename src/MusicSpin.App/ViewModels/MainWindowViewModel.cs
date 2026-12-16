@@ -400,7 +400,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         }
 
         Taskbar?.Dispose();
-        Taskbar = new TaskbarThumbnailBridge(AppMenu, PlayerBar, thumbnail, _services.Log);
+        Taskbar = new TaskbarThumbnailBridge(AppMenu, PlayerBar, thumbnail, _services.Log, _services.Ui);
     }
 
     /// <summary>The OS media controls, if this OS has them. An adapter that can't start leaves the app as it was, with a notice.</summary>

@@ -180,7 +180,9 @@ src/MusicSpin.App/
   Published builds are self-contained: `MusicSpin` starts the `music-spin` executable next to it. In a development
   build the CLI is in its own output folder, so `MUSICSPIN_CLI` names its `music-spin` executable.
 - **Library.** Each read or edit opens the library briefly on a worker thread (it holds a cross-process lock while
-  open, and waits up to 5 seconds for it). When another process holds it longer (a scan, say), the action fails with a
+  open, and waits up to 5 seconds for it). Reads take a shared read lock (and open LiteDB read-only, skipping write
+  probes, WAL log files and index creation), so concurrent reads run in parallel while writers hold an exclusive lock
+  and block readers (and vice versa). When another process holds it longer (a scan, say), the action fails with a
   notice that the library is busy and changes nothing. The app checks `library.db` (and its log) every 500 ms and
   reloads the playlists, the favorites and the current page when another process changed it (a scan from the CLI, a
   playlist from MCP, `music-spin favorite add`); its own edits re-read only what they changed. Reloads never overlap:
@@ -286,8 +288,10 @@ src/MusicSpin.App/
     title, artist, album, the cover as the thumbnail (a stream from `CreateRandomAccessStreamOnFile`), the timeline,
     the status, and the play, pause, stop, next, previous buttons and the scrubber. Raw WinRT (`WinRT`: activation,
     HSTRINGs, vtable slots from the SDK metadata, a hand-written agile `TypedEventHandler`), so the app keeps its plain
-    `net10.0` target. `WindowsSmtc` is the pure translation, tested on every OS. Clear disables the SMTC, which hides
-    MusicSpin from the flyout. No volume (the SMTC has none).
+    `net10.0` target. All WinRT calls and cover file checks run off the UI thread on a dedicated MTA worker that
+    coalesces bursts of updates and skips unchanged SMTC surfaces (including volume-only changes). `WindowsSmtc` is the
+    pure translation and diffing, tested on every OS. Clear disables the SMTC, which hides MusicSpin from the flyout.
+    No volume (the SMTC has none).
   - macOS: `MacMediaControlsAdapter` writes `MPNowPlayingInfoCenter` (title, artist, album, length, elapsed time and
     rate, so macOS runs the clock; the cover as `MPMediaItemArtwork`; the playback state) and handles
     `MPRemoteCommandCenter`'s play, pause, toggle, stop, next, previous and scrubber commands. It calls the Objective-C
@@ -305,11 +309,12 @@ src/MusicSpin.App/
   Play/Pause and Next (the player bar's commands: ⏮ goes back to the start after 3 s or on the first track) and wait
   when those wait (all three with nothing loaded, ⏭ at the end of the queue unless repeat is all or radio is on);
   play/pause shows ⏸ while the music plays, and the tooltips are the player bar's. It follows the commands' events, never
-  a timer, and only a change in what the buttons show is sent. `WindowsTaskbarThumbnail` only translates: raw
-  `ITaskbarList3` (`ThumbBarAddButtons`, `ThumbBarUpdateButtons`), the clicks (`WM_COMMAND` / `THBN_CLICKED`) and
-  `TaskbarButtonCreated` (the window showed, or Explorer restarted: the buttons are added again) from a
-  `Win32Properties` window-procedure hook. The pictures are the player bar's icons (`TaskbarIcons`) at the small-icon
-  size for the window's DPI, white on a dark taskbar and near black on a light one, drawn again when either changes. The
+  a timer, coalesces bursts of changes on the UI dispatcher, and only sends a change in what the buttons show.
+  `WindowsTaskbarThumbnail` only translates: raw `ITaskbarList3` (`ThumbBarAddButtons`, `ThumbBarUpdateButtons`), the
+  clicks (`WM_COMMAND` / `THBN_CLICKED`) and `TaskbarButtonCreated` (the window showed, or Explorer restarted: the
+  buttons are added again) from a `Win32Properties` window-procedure hook. Out-of-proc `ITaskbarList3` COM calls and
+  Registry theme reads run off the UI thread on a dedicated STA worker with coalescing, while all four glyphs
+  (`TaskbarIcons`) are cached together at the window's DPI and re-drawn only when the DPI or taskbar theme changes. The
   composition root gives the window its buttons before it shows; elsewhere (another OS, the headless tests' window)
   there are none. A taskbar call that fails turns them off (logged in `app.log`) and the app goes on.
 - **Queue drawer.** `QueueDrawerViewModel` lists the whole queue (#228). A track change only moves the current index:

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using LiteDB;
 using MusicSpin.Core.Hosting;
 
@@ -5,20 +7,26 @@ namespace MusicSpin.Core.Library;
 
 /// <summary>
 /// Owns the LiteDB file (<c>library.db</c>) and its cross-process lock (<c>library.lock</c>).
-/// LiteDB's Direct mode does not lock the file across processes on Linux/macOS, so MusicSpin holds an exclusive
-/// lock file while the database is open; a second process gets <see cref="MusicSpinErrorCode.LibraryLocked"/>.
+/// LiteDB's Direct mode does not lock the file across processes on Linux/macOS, so MusicSpin coordinates access through
+/// <c>library.lock</c> (shared for readers, exclusive for writers) plus a thread-agnostic in-process reader-writer gate;
+/// contention past the timeout raises <see cref="MusicSpinErrorCode.LibraryLocked"/>.
 /// </summary>
 internal sealed class LibraryDatabase : IDisposable
 {
-    private static readonly byte[] LiteDbSignature = "** This is a LiteDB file **"u8.ToArray();
+    private const int InitialBackoffMs = 5;
+    private const int MaxBackoffMs = 50;
 
-    private readonly FileStream? _lock;
+    private static readonly byte[] LiteDbSignature = "** This is a LiteDB file **"u8.ToArray();
+    private static readonly ConcurrentDictionary<string, ProcessLock> ProcessLocks = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly LibraryLock? _lock;
     private bool _closed;
 
-    private LibraryDatabase(LiteDatabase db, FileStream? lockFile, bool readOnly, string? file = null)
+    private LibraryDatabase(LiteDatabase db, LibraryLock? lockHandle, bool readOnly, string? file = null)
     {
         Db = db;
-        _lock = lockFile;
+        _lock = lockHandle;
         ReadOnly = readOnly;
         Folders = db.GetCollection<LibraryFolderRecord>("folders");
         Tracks = db.GetCollection<TrackRecord>("tracks");
@@ -67,33 +75,33 @@ internal sealed class LibraryDatabase : IDisposable
     public static LibraryDatabase OpenWritable(DataDirectory dir, TimeSpan lockTimeout)
     {
         AppPaths.EnsureWritable(dir);
-        var lockFile = AcquireLock(dir, lockTimeout);
+        var lockHandle = AcquireWriteLock(dir, lockTimeout);
         try
         {
-            ValidateExistingFile(dir.LibraryDatabaseFile);
-            return Create(dir.LibraryDatabaseFile, Open(dir.LibraryDatabaseFile, readOnly: false), lockFile, readOnly: false);
+            _ = ValidateExistingFile(dir.LibraryDatabaseFile);
+            return Create(dir.LibraryDatabaseFile, Open(dir.LibraryDatabaseFile, readOnly: false), lockHandle, readOnly: false);
         }
         catch (UnauthorizedAccessException ex)
         {
-            lockFile.Dispose();
+            lockHandle.Dispose();
             throw AppPaths.NotWritable(dir, $"cannot write '{dir.LibraryDatabaseFile}': {ex.Message}");
         }
         catch
         {
-            lockFile.Dispose();
+            lockHandle.Dispose();
             throw;
         }
     }
 
     /// <summary>
-    /// Opens for queries. Missing database => empty in-memory library (nothing is created).
-    /// Read-only data folder => opened read-only without a lock file.
+    /// Opens for queries in read-only mode under a shared read lock (multiple readers run concurrently; a writer blocks
+    /// readers and vice versa). Missing or empty database => empty in-memory library (nothing is created).
     /// </summary>
     public static LibraryDatabase OpenForRead(DataDirectory dir, TimeSpan lockTimeout)
     {
         if (Directory.Exists(dir.Path) && !File.Exists(dir.LibraryDatabaseFile))
         {
-            return new LibraryDatabase(new LiteDatabase(new MemoryStream(), Mapper), null, readOnly: false);
+            return new LibraryDatabase(new LiteDatabase(new MemoryStream(), Mapper), null, readOnly: true);
         }
 
         if (!Directory.Exists(dir.Path))
@@ -103,42 +111,33 @@ internal sealed class LibraryDatabase : IDisposable
                 throw AppPaths.NotWritable(dir, "a file with that name exists where the data folder should be");
             }
 
-            return new LibraryDatabase(new LiteDatabase(new MemoryStream(), Mapper), null, readOnly: false);
+            return new LibraryDatabase(new LiteDatabase(new MemoryStream(), Mapper), null, readOnly: true);
         }
 
-        if (!AppPaths.IsWritable(dir, out _))
-        {
-            ValidateExistingFile(dir.LibraryDatabaseFile);
-            return Create(dir.LibraryDatabaseFile, Open(dir.LibraryDatabaseFile, readOnly: true), null, readOnly: true);
-        }
-
-        var lockFile = AcquireLock(dir, lockTimeout);
+        var lockHandle = AcquireReadLock(dir, lockTimeout);
         try
         {
-            ValidateExistingFile(dir.LibraryDatabaseFile);
-            try
+            if (!ValidateExistingFile(dir.LibraryDatabaseFile))
             {
-                return Create(dir.LibraryDatabaseFile, Open(dir.LibraryDatabaseFile, readOnly: false), lockFile, readOnly: false);
+                lockHandle.Dispose();
+                return new LibraryDatabase(new LiteDatabase(new MemoryStream(), Mapper), null, readOnly: true);
             }
-            catch (UnauthorizedAccessException)
-            {
-                // library.db itself is read-only: still answer queries.
-                return Create(dir.LibraryDatabaseFile, Open(dir.LibraryDatabaseFile, readOnly: true), lockFile, readOnly: true);
-            }
+
+            return Create(dir.LibraryDatabaseFile, Open(dir.LibraryDatabaseFile, readOnly: true), lockHandle, readOnly: true);
         }
         catch
         {
-            lockFile.Dispose();
+            lockHandle.Dispose();
             throw;
         }
     }
 
     /// <summary>Constructs (touching collections/indexes) and maps LiteDB failures to LibraryCorrupt.</summary>
-    private static LibraryDatabase Create(string file, LiteDatabase db, FileStream? lockFile, bool readOnly)
+    private static LibraryDatabase Create(string file, LiteDatabase db, LibraryLock? lockHandle, bool readOnly)
     {
         try
         {
-            return new LibraryDatabase(db, lockFile, readOnly, file);
+            return new LibraryDatabase(db, lockHandle, readOnly, file);
         }
         catch (Exception ex) when (IsCorruption(ex))
         {
@@ -249,13 +248,13 @@ internal sealed class LibraryDatabase : IDisposable
 
     /// <summary>
     /// LiteDB silently re-initialises small non-database files, which would destroy a user's file or hide corruption.
-    /// Any existing non-empty file must carry the LiteDB header signature.
+    /// Any existing non-empty file must carry the LiteDB header signature. Returns true when a non-empty valid file exists.
     /// </summary>
-    private static void ValidateExistingFile(string file)
+    private static bool ValidateExistingFile(string file)
     {
         if (!File.Exists(file))
         {
-            return;
+            return false;
         }
 
         try
@@ -263,7 +262,7 @@ internal sealed class LibraryDatabase : IDisposable
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             if (stream.Length == 0)
             {
-                return;
+                return false;
             }
 
             var header = new byte[64];
@@ -272,6 +271,8 @@ internal sealed class LibraryDatabase : IDisposable
             {
                 throw Corrupt(file, new InvalidDataException("missing LiteDB header"));
             }
+
+            return true;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -279,28 +280,248 @@ internal sealed class LibraryDatabase : IDisposable
         }
     }
 
-    private static FileStream AcquireLock(DataDirectory dir, TimeSpan timeout)
+    private static ProcessLock GateFor(string lockFile)
+        => ProcessLocks.GetOrAdd(Path.GetFullPath(lockFile), static _ => new ProcessLock());
+
+    private static LibraryLock AcquireWriteLock(DataDirectory dir, TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
+        var deadline = Deadline(timeout);
+        var gate = GateFor(dir.LibraryLockFile);
+        if (!gate.TryEnterWrite(deadline))
+        {
+            throw LockTimeoutException(dir, new IOException("The library lock is held in this process."));
+        }
+
+        var delayMs = InitialBackoffMs;
         while (true)
         {
             try
             {
-                return new FileStream(dir.LibraryLockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None);
+                var stream = new FileStream(dir.LibraryLockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.None);
+                return new LibraryLock(gate, write: true, stream);
             }
-            catch (IOException) when (DateTime.UtcNow < deadline)
+            catch (IOException) when (RemainingMs(deadline) > 0)
             {
-                Thread.Sleep(100);
+                SleepBackoff(ref delayMs, deadline);
             }
             catch (IOException ex)
             {
-                throw new MusicSpinException(MusicSpinErrorCode.LibraryLocked,
-                    $"The library is in use by another MusicSpin process (lock '{dir.LibraryLockFile}'). Stop it (e.g. 'library watch' or the app) and retry.",
-                    ex);
+                gate.ExitWrite();
+                throw LockTimeoutException(dir, ex);
             }
             catch (UnauthorizedAccessException ex)
             {
+                gate.ExitWrite();
                 throw AppPaths.NotWritable(dir, ex.Message);
+            }
+            catch
+            {
+                gate.ExitWrite();
+                throw;
+            }
+        }
+    }
+
+    private static LibraryLock AcquireReadLock(DataDirectory dir, TimeSpan timeout)
+    {
+        var deadline = Deadline(timeout);
+        var gate = GateFor(dir.LibraryLockFile);
+        if (!gate.TryEnterRead(deadline))
+        {
+            throw LockTimeoutException(dir, new IOException("The library lock is held in this process."));
+        }
+
+        var delayMs = InitialBackoffMs;
+        while (true)
+        {
+            try
+            {
+                var stream = new FileStream(dir.LibraryLockFile, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.None);
+                return new LibraryLock(gate, write: false, stream);
+            }
+            catch (FileNotFoundException)
+            {
+                try
+                {
+                    using (new FileStream(dir.LibraryLockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, 1, FileOptions.None))
+                    {
+                    }
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Read-only data folder with no lock file: no writer can modify it, read without an OS lock file.
+                    return new LibraryLock(gate, write: false, file: null);
+                }
+                catch (IOException) when (RemainingMs(deadline) > 0)
+                {
+                    SleepBackoff(ref delayMs, deadline);
+                }
+                catch (IOException ex)
+                {
+                    gate.ExitRead();
+                    throw LockTimeoutException(dir, ex);
+                }
+                catch
+                {
+                    gate.ExitRead();
+                    throw;
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new LibraryLock(gate, write: false, file: null);
+            }
+            catch (IOException) when (RemainingMs(deadline) > 0)
+            {
+                SleepBackoff(ref delayMs, deadline);
+            }
+            catch (IOException ex)
+            {
+                gate.ExitRead();
+                throw LockTimeoutException(dir, ex);
+            }
+            catch
+            {
+                gate.ExitRead();
+                throw;
+            }
+        }
+    }
+
+    private static MusicSpinException LockTimeoutException(DataDirectory dir, Exception inner)
+        => new(MusicSpinErrorCode.LibraryLocked,
+            $"The library is in use by another MusicSpin process (lock '{dir.LibraryLockFile}'). Stop it (e.g. 'library watch' or the app) and retry.",
+            inner);
+
+    private static long Deadline(TimeSpan timeout)
+    {
+        var now = Stopwatch.GetTimestamp();
+        return timeout <= TimeSpan.Zero ? now : now + (long)(timeout.TotalSeconds * Stopwatch.Frequency);
+    }
+
+    private static int RemainingMs(long deadline)
+    {
+        var remaining = deadline - Stopwatch.GetTimestamp();
+        if (remaining <= 0)
+        {
+            return 0;
+        }
+
+        var ms = remaining * 1000.0 / Stopwatch.Frequency;
+        return ms >= int.MaxValue ? int.MaxValue : Math.Max(1, (int)Math.Ceiling(ms));
+    }
+
+    private static void SleepBackoff(ref int delayMs, long deadline)
+    {
+        var remaining = RemainingMs(deadline);
+        if (remaining <= 0)
+        {
+            return;
+        }
+
+        Thread.Sleep(Math.Min(delayMs, remaining));
+        delayMs = Math.Min(delayMs * 2, MaxBackoffMs);
+    }
+
+    /// <summary>
+    /// Thread-agnostic in-process reader-writer gate for one lock path: supports cross-thread disposal (across awaits)
+    /// and same-thread contention (times out cleanly instead of throwing a recursion exception).
+    /// </summary>
+    private sealed class ProcessLock
+    {
+        private readonly object _sync = new();
+        private int _readers;
+        private bool _writer;
+
+        public bool TryEnterRead(long deadline)
+        {
+            lock (_sync)
+            {
+                while (_writer)
+                {
+                    var remaining = RemainingMs(deadline);
+                    if (remaining <= 0)
+                    {
+                        return false;
+                    }
+
+                    Monitor.Wait(_sync, remaining);
+                }
+
+                _readers++;
+                return true;
+            }
+        }
+
+        public bool TryEnterWrite(long deadline)
+        {
+            lock (_sync)
+            {
+                while (_writer || _readers > 0)
+                {
+                    var remaining = RemainingMs(deadline);
+                    if (remaining <= 0)
+                    {
+                        return false;
+                    }
+
+                    Monitor.Wait(_sync, remaining);
+                }
+
+                _writer = true;
+                return true;
+            }
+        }
+
+        public void ExitRead()
+        {
+            lock (_sync)
+            {
+                _readers--;
+                if (_readers == 0)
+                {
+                    Monitor.PulseAll(_sync);
+                }
+            }
+        }
+
+        public void ExitWrite()
+        {
+            lock (_sync)
+            {
+                _writer = false;
+                Monitor.PulseAll(_sync);
+            }
+        }
+    }
+
+    private sealed class LibraryLock(ProcessLock gate, bool write, FileStream? file) : IDisposable
+    {
+        private FileStream? _file = file;
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _file?.Dispose();
+                _file = null;
+            }
+            finally
+            {
+                if (write)
+                {
+                    gate.ExitWrite();
+                }
+                else
+                {
+                    gate.ExitRead();
+                }
             }
         }
     }

@@ -63,6 +63,28 @@ host_rid() {
 
 version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Directory.Build.props" | head -1)"
 
+resolve_ffmpeg_url() { # arch ext series
+  python3 - "$1" "$2" "$3" <<'PY'
+import json, os, re, sys, urllib.request
+arch, ext, series = sys.argv[1], sys.argv[2], sys.argv[3]
+pattern = re.compile(rf"^ffmpeg-n{re.escape(series)}-.*-{re.escape(arch)}-lgpl-shared-{re.escape(series)}\.{re.escape(ext)}$")
+headers = {"User-Agent": "MusicSpin", "Accept": "application/vnd.github+json"}
+token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+if token:
+    headers["Authorization"] = f"Bearer {token}"
+req = urllib.request.Request("https://api.github.com/repos/BtbN/FFmpeg-Builds/releases?per_page=10", headers=headers)
+with urllib.request.urlopen(req, timeout=30) as resp:
+    releases = json.load(resp)
+for rel in releases:
+    for asset in rel.get("assets", []):
+        if pattern.match(asset.get("name", "")):
+            print(asset["browser_download_url"])
+            sys.exit(0)
+sys.stderr.write(f"No FFmpeg {series} ({arch}, lgpl-shared) asset found in recent BtbN/FFmpeg-Builds releases.\n")
+sys.exit(1)
+PY
+}
+
 download_ffmpeg_for() { # rid dest
   local rid="$1" dest="$2" arch ext
   case "$rid" in
@@ -72,10 +94,16 @@ download_ffmpeg_for() { # rid dest
     win-arm64) arch=winarm64; ext=zip ;;
     *) echo "  (no prebuilt LGPL FFmpeg for $rid; users install it, e.g. 'brew install ffmpeg' on macOS)"; return 0 ;;
   esac
-  local name="ffmpeg-n9.1-latest-${arch}-lgpl-shared-9.1"
+  local series="9.1"
+  local name="ffmpeg-n${series}-latest-${arch}-lgpl-shared-${series}"
+  local url="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.$ext"
   local tmp; tmp="$(mktemp -d)"
   echo "  downloading $name.$ext"
-  curl -fsSL "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.$ext" -o "$tmp/ffmpeg.$ext"
+  if ! curl -fsSL "$url" -o "$tmp/ffmpeg.$ext"; then
+    url="$(resolve_ffmpeg_url "$arch" "$ext" "$series")"
+    echo "  floating 'latest' unavailable; downloading $url"
+    curl -fsSL "$url" -o "$tmp/ffmpeg.$ext"
+  fi
   python3 - "$tmp/ffmpeg.$ext" "$tmp" <<'PY'
 import sys, tarfile, zipfile
 src, dst = sys.argv[1], sys.argv[2]
@@ -85,7 +113,9 @@ else:
     kw = {"filter": "tar"} if hasattr(tarfile, "data_filter") else {}
     tarfile.open(src, "r:xz").extractall(dst, **kw)
 PY
-  copy_ffmpeg "$tmp/$name" "$dest" "$rid"
+  local extracted; extracted="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  [[ -n "$extracted" ]] || { echo "No extracted FFmpeg directory found" >&2; rm -rf "$tmp"; exit 1; }
+  copy_ffmpeg "$extracted" "$dest" "$rid"
   rm -rf "$tmp"
 }
 

@@ -10,11 +10,11 @@ public static class MediaControlsFactory
     /// The real setup over <paramref name="directory"/>. Each OS's adapter is added by its own change (#34 Windows, #35
     /// macOS, #36 Linux); an OS without one yet (or Linux without a session bus) gets none, and the app runs as before.
     /// </summary>
-    public static MediaControlsSetup Create(DataDirectory directory, ILibraryService library, ICoverResizer resizer)
+    public static MediaControlsSetup Create(DataDirectory directory, ILibraryService library, ICoverResizer resizer, AppLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(library);
         ArgumentNullException.ThrowIfNull(resizer);
-        return new MediaControlsSetup(CreateAdapter, async trackId =>
+        return new MediaControlsSetup(() => CreateAdapter(log), async trackId =>
         {
             if (await library.AlbumIdOfTrackAsync(trackId).ConfigureAwait(false) is not { } albumId)
             {
@@ -34,11 +34,11 @@ public static class MediaControlsFactory
         });
     }
 
-    private static IMediaControlsAdapter? CreateAdapter()
+    private static IMediaControlsAdapter? CreateAdapter(AppLog? log)
     {
         if (OperatingSystem.IsWindows())
         {
-            return WindowsMediaControlsAdapter.Create();
+            return WindowsMediaControlsAdapter.Create(log);
         }
 
         if (OperatingSystem.IsMacOS())

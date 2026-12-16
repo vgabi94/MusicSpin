@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace MusicSpin.Core.Hosting;
 
 /// <summary>Where the data folder came from.</summary>
@@ -114,10 +116,34 @@ public static class AppPaths
             DataDirectorySource.Portable);
     }
 
+    private static readonly ConcurrentDictionary<string, WritableStamp> WritableCache = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, int> ProbeCounts = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private readonly record struct WritableStamp(FileAttributes Attributes, UnixFileMode? UnixMode);
+
+    /// <summary>For tests: how many disk write probes have run for <paramref name="directory"/> in this process.</summary>
+    internal static int WriteProbeCount(DataDirectory directory)
+        => ProbeCounts.GetValueOrDefault(CacheKey(directory.Path));
+
     /// <summary>True when the folder exists (or can be created) and a file can be written in it.</summary>
     public static bool IsWritable(DataDirectory directory, out string? error)
     {
         ArgumentNullException.ThrowIfNull(directory);
+        var key = CacheKey(directory.Path);
+        if (WritableCache.TryGetValue(key, out var cached))
+        {
+            if (IsCacheValid(directory.Path, cached))
+            {
+                error = null;
+                return true;
+            }
+
+            WritableCache.TryRemove(key, out _);
+        }
+
         if (File.Exists(directory.Path))
         {
             error = "a file with that name exists where the data folder should be";
@@ -127,9 +153,15 @@ public static class AppPaths
         try
         {
             Directory.CreateDirectory(directory.Path);
+            ProbeCounts.AddOrUpdate(key, 1, static (_, count) => count + 1);
             var probe = Path.Combine(directory.Path, $".musicspin-write-probe-{Environment.ProcessId}-{Guid.NewGuid():N}");
             using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
             {
+            }
+
+            if (TryCaptureStamp(directory.Path, out var stamp))
+            {
+                WritableCache[key] = stamp;
             }
 
             error = null;
@@ -137,9 +169,17 @@ public static class AppPaths
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or NotSupportedException or ArgumentException)
         {
+            WritableCache.TryRemove(key, out _);
             error = ex.Message;
             return false;
         }
+    }
+
+    /// <summary>Drops any cached writability result for <paramref name="directory"/>.</summary>
+    public static void InvalidateWritableCache(DataDirectory directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        WritableCache.TryRemove(CacheKey(directory.Path), out _);
     }
 
     /// <summary>Creates the folder if needed and verifies it is writable.</summary>
@@ -155,6 +195,7 @@ public static class AppPaths
     public static MusicSpinException NotWritable(DataDirectory directory, string? reason)
     {
         ArgumentNullException.ThrowIfNull(directory);
+        InvalidateWritableCache(directory);
         var hint = directory.Source switch
         {
             DataDirectorySource.Portable =>
@@ -166,6 +207,28 @@ public static class AppPaths
         };
         return new MusicSpinException(MusicSpinErrorCode.DataDirectoryNotWritable,
             $"Data folder '{directory.Path}' is not writable ({reason}). {hint}");
+    }
+
+    private static string CacheKey(string path)
+        => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    private static bool IsCacheValid(string path, WritableStamp cached)
+        => Directory.Exists(path) && TryCaptureStamp(path, out var current) && current == cached;
+
+    private static bool TryCaptureStamp(string path, out WritableStamp stamp)
+    {
+        try
+        {
+            var attrs = File.GetAttributes(path);
+            UnixFileMode? mode = OperatingSystem.IsWindows() ? null : File.GetUnixFileMode(path);
+            stamp = new WritableStamp(attrs, mode);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or PlatformNotSupportedException)
+        {
+            stamp = default;
+            return false;
+        }
     }
 
     private static string Normalize(string path)

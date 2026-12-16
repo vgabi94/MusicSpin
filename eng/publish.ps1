@@ -56,18 +56,42 @@ function Copy-FFmpeg([string] $Source, [string] $Dest, [string] $TargetRid) {
         Set-Content (Join-Path $Dest 'README.txt')
 }
 
+function Resolve-FFmpegAsset([string] $Arch, [string] $Ext, [string] $Series = '9.1') {
+    $headers = @{ 'User-Agent' = 'MusicSpin'; 'Accept' = 'application/vnd.github+json' }
+    $token = if ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } elseif ($env:GH_TOKEN) { $env:GH_TOKEN } else { $null }
+    if ($token) { $headers['Authorization'] = "Bearer $token" }
+    $pattern = "^ffmpeg-n$([regex]::Escape($Series))-.*-$([regex]::Escape($Arch))-lgpl-shared-$([regex]::Escape($Series))\.$([regex]::Escape($Ext))$"
+    $releases = Invoke-RestMethod 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases?per_page=10' -Headers $headers
+    foreach ($release in $releases) {
+        $asset = $release.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
+        if ($asset) { return $asset.browser_download_url }
+    }
+    throw "No FFmpeg $Series ($Arch, lgpl-shared) asset found in recent BtbN/FFmpeg-Builds releases."
+}
+
 function Get-FFmpeg([string] $TargetRid, [string] $Dest) {
     $map = @{ 'win-x64' = 'win64'; 'win-arm64' = 'winarm64'; 'linux-x64' = 'linux64'; 'linux-arm64' = 'linuxarm64' }
     if (-not $map.ContainsKey($TargetRid)) { Write-Host "  (no prebuilt LGPL FFmpeg for $TargetRid)"; return }
-    $name = "ffmpeg-n9.1-latest-$($map[$TargetRid])-lgpl-shared-9.1"
+    $arch = $map[$TargetRid]
+    $series = '9.1'
+    $name = "ffmpeg-n$series-latest-$arch-lgpl-shared-$series"
     $ext = if ($TargetRid -like 'win-*') { 'zip' } else { 'tar.xz' }
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
         $archive = Join-Path $tmp "ffmpeg.$ext"
-        Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.$ext" -OutFile $archive
+        $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.$ext"
+        try {
+            Invoke-WebRequest $url -OutFile $archive
+        } catch {
+            $fallback = Resolve-FFmpegAsset $arch $ext $series
+            Write-Host "  floating 'latest' unavailable; downloading $fallback"
+            Invoke-WebRequest $fallback -OutFile $archive
+        }
         if ($ext -eq 'zip') { Expand-Archive $archive -DestinationPath $tmp } else { tar -xJf $archive -C $tmp }
-        Copy-FFmpeg (Join-Path $tmp $name) $Dest $TargetRid
+        $extracted = Get-ChildItem $tmp -Directory | Select-Object -First 1
+        if (-not $extracted) { throw "No extracted FFmpeg directory found in $archive" }
+        Copy-FFmpeg $extracted.FullName $Dest $TargetRid
     } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 }
 

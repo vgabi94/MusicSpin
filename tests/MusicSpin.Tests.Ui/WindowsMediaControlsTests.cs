@@ -81,6 +81,47 @@ public sealed unsafe class WindowsMediaControlsTests
     }
 
     [Fact]
+    public void Diff_skips_unchanged_smtc_surfaces_and_ignores_volume_only_updates()
+    {
+        var initial = WindowsSmtc.Describe(Playing);
+        Assert.Equal(WindowsSmtc.UpdateParts.All, WindowsSmtc.Diff(null, initial, seeked: false));
+
+        // Volume is not represented in SMTC: a volume-only update needs zero WinRT calls.
+        var volumeChanged = WindowsSmtc.Describe(Playing with { Volume = 0.25 });
+        Assert.Equal(WindowsSmtc.UpdateParts.None, WindowsSmtc.Diff(initial, volumeChanged, seeked: false));
+
+        // Pausing updates status and timeline, without touching DisplayUpdater or thumbnail file I/O.
+        var paused = WindowsSmtc.Describe(Playing with { Playback = MediaPlayback.Paused });
+        Assert.Equal(WindowsSmtc.UpdateParts.Status | WindowsSmtc.UpdateParts.Timeline, WindowsSmtc.Diff(initial, paused, seeked: false));
+
+        // Seeking on the same track updates only the timeline.
+        var seeked = WindowsSmtc.Describe(Playing with { Position = TimeSpan.FromMinutes(2) });
+        Assert.Equal(WindowsSmtc.UpdateParts.Timeline, WindowsSmtc.Diff(initial, seeked, seeked: true));
+
+        // Cover arrival updates display and thumbnail without touching status or timeline.
+        var cover = Path.Combine(TempDir.Create("win-diff"), "cover.jpg");
+        File.WriteAllBytes(cover, [1]);
+        var withCover = WindowsSmtc.Describe(Playing with { CoverFile = cover });
+        Assert.Equal(WindowsSmtc.UpdateParts.Display | WindowsSmtc.UpdateParts.Thumbnail, WindowsSmtc.Diff(initial, withCover, seeked: false));
+
+        // Next track on the same album with the same cover updates display and timeline, skipping thumbnail I/O.
+        var nextSameCover = WindowsSmtc.Describe(Playing with { Title = "Track 2", CoverFile = cover });
+        Assert.Equal(WindowsSmtc.UpdateParts.Display | WindowsSmtc.UpdateParts.Timeline, WindowsSmtc.Diff(withCover, nextSameCover, seeked: false));
+    }
+
+    [Fact]
+    public void Coalesce_preserves_seeked_flag_on_same_track_and_resets_it_on_track_change()
+    {
+        var seeked = Playing with { Position = TimeSpan.FromMinutes(1), Seeked = true };
+        var followUp = Playing with { Position = TimeSpan.FromMinutes(1), Volume = 0.8, Seeked = false };
+        Assert.True(WindowsSmtc.Coalesce(seeked, followUp).Seeked);
+
+        var nextTrack = Playing with { Title = "Next", TrackId = "t-2", Position = TimeSpan.Zero, Seeked = false };
+        Assert.False(WindowsSmtc.Coalesce(seeked, nextTrack).Seeked);
+        Assert.Equal("Next", WindowsSmtc.Coalesce(null, nextTrack).Title);
+    }
+
+    [Fact]
     public void Smoke_on_Windows_the_real_SMTC_shows_the_track_and_the_handlers_send_commands()
     {
         if (!OperatingSystem.IsWindows())
@@ -111,10 +152,25 @@ public sealed unsafe class WindowsMediaControlsTests
         var received = new List<MediaCommand>();
         using (adapter)
         {
+            Assert.NotEqual(Environment.CurrentManagedThreadId, adapter.WorkerThreadId);
             adapter.CommandReceived += (_, command) => received.Add(command);
 
             adapter.Update(Playing with { CoverFile = cover });
             Assert.Equal((WindowsSmtc.Status.Playing, true, "Song", "Album"), adapter.ReadBack());
+            var appliedAfterFirst = adapter.AppliedCount;
+
+            // Volume-only updates are not represented in SMTC and must not trigger redundant WinRT work.
+            adapter.Update(Playing with { CoverFile = cover, Volume = 0.2 });
+            adapter.Update(Playing with { CoverFile = cover, Volume = 0.9 });
+            Assert.Equal((WindowsSmtc.Status.Playing, true, "Song", "Album"), adapter.ReadBack());
+            Assert.Equal(appliedAfterFirst, adapter.AppliedCount);
+
+            // Rapid burst of track updates coalesces to the latest state cleanly off the calling thread.
+            for (var i = 0; i < 15; i++)
+            {
+                adapter.Update(Playing with { Title = $"Burst {i}", TrackId = $"b-{i}" });
+            }
+
             adapter.Update(Playing with { Title = "Other", Album = null, Playback = MediaPlayback.Paused });
             Assert.Equal((WindowsSmtc.Status.Paused, true, "Other", ""), adapter.ReadBack());
 
@@ -135,10 +191,16 @@ public sealed unsafe class WindowsMediaControlsTests
             Assert.Equal((WindowsSmtc.Status.Closed, false, "", ""), adapter.ReadBack());
             Invoke(position, FakeArgs.Position(0)); // nothing playing: ignored
             Assert.Equal(3, received.Count);
+
+            // Updating after Clear re-enables SMTC cleanly.
+            adapter.Update(Playing with { Title = "Resumed", Album = "Again" });
+            Assert.Equal((WindowsSmtc.Status.Playing, true, "Resumed", "Again"), adapter.ReadBack());
         }
 
         adapter.Dispose(); // twice is fine
         adapter.Update(Playing); // and a disposed adapter ignores updates
+        adapter.Clear();
+        Assert.Throws<ObjectDisposedException>(() => adapter.ReadBack());
     }
 
     private static int QueryInterface(IntPtr instance, Guid iid)
