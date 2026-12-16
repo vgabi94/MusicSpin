@@ -20,10 +20,12 @@ public sealed class TaskbarThumbnailBridge : IDisposable
     private readonly PlayerBarViewModel _bar;
     private readonly ITaskbarThumbnail _thumbnail;
     private readonly AppLog _log;
+    private readonly IUiDispatcher? _ui;
     private IReadOnlyList<ThumbButton>? _shown;
+    private bool _refreshScheduled;
     private bool _disposed;
 
-    public TaskbarThumbnailBridge(AppMenuViewModel menu, PlayerBarViewModel bar, ITaskbarThumbnail thumbnail, AppLog log)
+    public TaskbarThumbnailBridge(AppMenuViewModel menu, PlayerBarViewModel bar, ITaskbarThumbnail thumbnail, AppLog log, IUiDispatcher? ui = null)
     {
         ArgumentNullException.ThrowIfNull(menu);
         ArgumentNullException.ThrowIfNull(bar);
@@ -33,6 +35,7 @@ public sealed class TaskbarThumbnailBridge : IDisposable
         _bar = bar;
         _thumbnail = thumbnail;
         _log = log;
+        _ui = ui;
         _menu.PropertyChanged += OnChanged;
         _bar.PropertyChanged += OnChanged;
         _menu.PreviousCommand.CanExecuteChanged += OnCanExecuteChanged;
@@ -40,6 +43,7 @@ public sealed class TaskbarThumbnailBridge : IDisposable
         _menu.NextCommand.CanExecuteChanged += OnCanExecuteChanged;
         _thumbnail.Ready += OnReady;
         _thumbnail.Clicked += OnClicked;
+        _thumbnail.Failed += OnFailed;
         if (_thumbnail.IsReady)
         {
             AddButtons();
@@ -79,13 +83,17 @@ public sealed class TaskbarThumbnailBridge : IDisposable
         _menu.NextCommand.CanExecuteChanged -= OnCanExecuteChanged;
         _thumbnail.Ready -= OnReady;
         _thumbnail.Clicked -= OnClicked;
+        _thumbnail.Failed -= OnFailed;
         _thumbnail.Dispose();
     }
+
+    private void OnFailed(object? sender, EventArgs e) => IsOff = true;
 
     /// <summary>A new taskbar button (the window showed, or Explorer restarted): it has none of ours yet.</summary>
     private void OnReady(object? sender, EventArgs e)
     {
         _shown = null;
+        _refreshScheduled = false;
         AddButtons();
     }
 
@@ -107,11 +115,39 @@ public sealed class TaskbarThumbnailBridge : IDisposable
     {
         if (e.PropertyName is nameof(AppMenuViewModel.PlayPauseHeader) or nameof(PlayerBarViewModel.PreviousToolTip))
         {
-            Refresh();
+            ScheduleRefresh();
         }
     }
 
-    private void OnCanExecuteChanged(object? sender, EventArgs e) => Refresh();
+    private void OnCanExecuteChanged(object? sender, EventArgs e) => ScheduleRefresh();
+
+    private void ScheduleRefresh()
+    {
+        if (_disposed || IsOff || _shown is null)
+        {
+            return; // not added yet: the buttons are made as they are then
+        }
+
+        if (_ui is null)
+        {
+            Refresh();
+            return;
+        }
+
+        if (_refreshScheduled)
+        {
+            return;
+        }
+
+        _refreshScheduled = true;
+        _ui.Post(FlushRefresh);
+    }
+
+    private void FlushRefresh()
+    {
+        _refreshScheduled = false;
+        Refresh();
+    }
 
     private void Refresh()
     {

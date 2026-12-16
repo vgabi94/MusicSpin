@@ -14,6 +14,15 @@ internal static unsafe partial class WinRT
     public static readonly Guid IAgileObject = new("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90");
     public static readonly Guid IUnknown = new("00000000-0000-0000-c000-000000000046");
 
+    private const int RoInitMultithreaded = 1;
+    private const int RpcEChangedMode = unchecked((int)0x80010106);
+
+    [LibraryImport("combase.dll")]
+    private static partial int RoInitialize(int initType);
+
+    [LibraryImport("combase.dll")]
+    private static partial void RoUninitialize();
+
     [LibraryImport("combase.dll")]
     private static partial int RoActivateInstance(IntPtr activatableClassId, out IntPtr instance);
 
@@ -31,6 +40,26 @@ internal static unsafe partial class WinRT
 
     [LibraryImport("shcore.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int CreateRandomAccessStreamOnFile(string filePath, uint accessMode, in Guid iid, out IntPtr stream);
+
+    /// <summary>Initializes WinRT as MTA on the calling thread; returns true when <see cref="UninitializeThread"/> should pair with it.</summary>
+    public static bool InitializeMta()
+    {
+        var hr = RoInitialize(RoInitMultithreaded);
+        if (hr >= 0)
+        {
+            return true;
+        }
+
+        if (hr == RpcEChangedMode)
+        {
+            return false;
+        }
+
+        Marshal.ThrowExceptionForHR(hr);
+        return false;
+    }
+
+    public static void UninitializeThread() => RoUninitialize();
 
     /// <summary>A new instance of a runtime class (its default interface).</summary>
     public static IntPtr Activate(string className)
