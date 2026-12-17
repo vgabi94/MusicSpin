@@ -54,6 +54,8 @@
       into an opaque image at the window's scale, pixel-aligned with ClearType so text stays identical to live.
     -->
     <BitmapCache x:Key="MotionCache" SnapsToDevicePixels="True" EnableClearType="True" />
+    <!-- A dialog rising and scaling in (DialogInAnimation): subpixel-smooth grayscale cache while its 60px shadow rasterizes once (#234). -->
+    <BitmapCache x:Key="DialogMotionCache" />
     <!--
       An album card's art at rest (controls:CardArt), drawn once into an image at the window's scale, pixel-aligned so it
       stays sharp, a placeholder's text smoothed as it is drawn live. A deck's soft shadows have their own, the size the
@@ -135,11 +137,15 @@
     <Animation x:Key="DialogInAnimation" x:SetterTargetType="Visual" Duration="0:0:0.18" Easing="0,0,0.58,1">
         <KeyFrame Cue="0%">
             <Setter Property="Opacity" Value="0" />
-            <Setter Property="RenderTransform" Value="translate(0px, 8px) scale(0.98)" />
+            <Setter Property="TranslateTransform.Y" Value="8" />
+            <Setter Property="ScaleTransform.ScaleX" Value="0.98" />
+            <Setter Property="ScaleTransform.ScaleY" Value="0.98" />
         </KeyFrame>
         <KeyFrame Cue="100%">
             <Setter Property="Opacity" Value="1" />
-            <Setter Property="RenderTransform" Value="translate(0px, 0px) scale(1)" />
+            <Setter Property="TranslateTransform.Y" Value="0" />
+            <Setter Property="ScaleTransform.ScaleX" Value="1" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1" />
         </KeyFrame>
     </Animation>
 

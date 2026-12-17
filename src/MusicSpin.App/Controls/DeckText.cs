@@ -18,7 +18,9 @@ public enum TextAnchor
 /// A line of text placed as the design studies' SVG places it: its baseline at (<see cref="X"/>, <see cref="Y"/>) on a
 /// <see cref="Canvas"/>, anchored at its start, middle or end. A deck's engraved name and readouts.
 /// </summary>
+#pragma warning disable CA1001 // controls aren't disposed: the text layout is released when detached from the visual tree or rebuilt
 public sealed class DeckText : Control
+#pragma warning restore CA1001
 {
     public static readonly StyledProperty<string?> TextProperty = AvaloniaProperty.Register<DeckText, string?>(nameof(Text));
 
@@ -39,10 +41,11 @@ public sealed class DeckText : Control
     public static readonly StyledProperty<IBrush?> ForegroundProperty = TextElement.ForegroundProperty.AddOwner<DeckText>();
 
     private TextLayout? _layout;
+    private bool _positionDirty = true;
 
     static DeckText()
     {
-        AffectsMeasure<DeckText>(TextProperty, AnchorProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty, LetterSpacingProperty);
+        AffectsMeasure<DeckText>(TextProperty, XProperty, YProperty, AnchorProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty, LetterSpacingProperty);
         AffectsRender<DeckText>(ForegroundProperty);
     }
 
@@ -106,20 +109,19 @@ public sealed class DeckText : Control
     /// <summary>The face the text asks for (tests check it's the bundled font that draws it).</summary>
     public Typeface Typeface => new(FontFamily, FontStyle.Normal, FontWeight);
 
+    /// <summary>How many times the text layout was shaped (tests check styles don't shape it repeatedly).</summary>
+    internal int LayoutsBuilt { get; private set; }
+
+    /// <summary>Whether a shaped <see cref="TextLayout"/> is currently held (tests check detach disposes it).</summary>
+    internal bool HasLayout => _layout is not null;
+
     /// <summary>Where the text's box goes on its canvas, so its baseline and anchor fall on (X, Y).</summary>
-    public Point Origin
+    public Point Origin => OriginOf(Layout());
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        get
-        {
-            var layout = Layout();
-            var shift = Anchor switch
-            {
-                TextAnchor.Middle => layout.WidthIncludingTrailingWhitespace / 2,
-                TextAnchor.End => layout.WidthIncludingTrailingWhitespace,
-                _ => 0,
-            };
-            return new Point(X - shift, Y - layout.TextLines[0].Baseline);
-        }
+        base.OnDetachedFromVisualTree(e);
+        ReleaseLayout();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -130,22 +132,27 @@ public sealed class DeckText : Control
                      || change.Property == FontWeightProperty || change.Property == LetterSpacingProperty;
         if (shaped || change.Property == ForegroundProperty)
         {
-            _layout?.Dispose();
-            _layout = null;
+            ReleaseLayout();
         }
 
-        // Only what moves the text places it again (its size, its anchor point, which end is anchored).
+        // Only what moves the text places it again (deferred to MeasureOverride so style setters shape it once).
         if (shaped || change.Property == XProperty || change.Property == YProperty || change.Property == AnchorProperty)
         {
-            var origin = Origin;
-            Canvas.SetLeft(this, origin.X);
-            Canvas.SetTop(this, origin.Y);
+            _positionDirty = true;
         }
     }
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var layout = Layout();
+        if (_positionDirty)
+        {
+            _positionDirty = false;
+            var origin = OriginOf(layout);
+            Canvas.SetLeft(this, origin.X);
+            Canvas.SetTop(this, origin.Y);
+        }
+
         return new Size(layout.WidthIncludingTrailingWhitespace, layout.Height);
     }
 
@@ -155,6 +162,32 @@ public sealed class DeckText : Control
         Layout().Draw(context, default);
     }
 
+    private Point OriginOf(TextLayout layout)
+    {
+        var shift = Anchor switch
+        {
+            TextAnchor.Middle => layout.WidthIncludingTrailingWhitespace / 2,
+            TextAnchor.End => layout.WidthIncludingTrailingWhitespace,
+            _ => 0,
+        };
+        return new Point(X - shift, Y - layout.TextLines[0].Baseline);
+    }
+
+    private void ReleaseLayout()
+    {
+        _layout?.Dispose();
+        _layout = null;
+    }
+
     /// <summary>The text shaped once, with its brush, until the text, the font or the brush changes.</summary>
-    private TextLayout Layout() => _layout ??= new(Text ?? string.Empty, Typeface, FontSize, Foreground, letterSpacing: LetterSpacing);
+    private TextLayout Layout()
+    {
+        if (_layout is null)
+        {
+            _layout = new(Text ?? string.Empty, Typeface, FontSize, Foreground, letterSpacing: LetterSpacing);
+            LayoutsBuilt++;
+        }
+
+        return _layout;
+    }
 }

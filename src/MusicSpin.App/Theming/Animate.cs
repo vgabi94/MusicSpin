@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -40,6 +41,15 @@ public static class Animate
     public static readonly AttachedProperty<bool> WhenProperty =
         AvaloniaProperty.RegisterAttached<Animatable, bool>("When", typeof(Animate));
 
+    /// <summary>
+    /// Cache mode applied while <see cref="PlayProperty"/> runs and cleared once it settles (e.g. a dialog's opening
+    /// fade/scale with a large soft shadow, rasterized once instead of re-blurred every frame, #234).
+    /// </summary>
+    public static readonly AttachedProperty<CacheMode?> CacheProperty =
+        AvaloniaProperty.RegisterAttached<Visual, CacheMode?>("Cache", typeof(Animate));
+
+    private static readonly ConditionalWeakTable<Visual, PlayState> Playing = new();
+
     static Animate()
     {
         TransitionsProperty.Changed.AddClassHandler<Animatable>((target, e) => Apply(target, e.NewValue as string));
@@ -47,7 +57,7 @@ public static class Animate
         {
             if (e.OldValue is not null && target is Visual visual)
             {
-                _ = PlayAsync(visual);
+                PlayTrigger(visual);
             }
         });
         WhenProperty.Changed.AddClassHandler<Animatable>((target, e) =>
@@ -57,6 +67,30 @@ public static class Animate
                 PlayOnScreen(visual);
             }
         });
+        CacheProperty.Changed.AddClassHandler<Visual>((target, e) =>
+        {
+            if (Playing.TryGetValue(target, out var state) && state.Cts is not null)
+            {
+                if (e.NewValue is CacheMode cache)
+                {
+                    target.CacheMode = cache;
+                    state.Caching = true;
+                }
+                else if (state.Caching)
+                {
+                    state.Caching = false;
+                    target.ClearValue(Visual.CacheModeProperty);
+                }
+            }
+        });
+    }
+
+    private sealed class PlayState
+    {
+        public CancellationTokenSource? Cts;
+        public EventHandler<VisualTreeAttachmentEventArgs>? PendingAttach;
+        public int Generation;
+        public bool Caching;
     }
 
     /// <summary>How many times <see cref="PlayProperty"/> played on the control (tests count it).</summary>
@@ -67,6 +101,18 @@ public static class Animate
     {
         ArgumentNullException.ThrowIfNull(target);
         return target.GetValue(PlayedProperty);
+    }
+
+    public static CacheMode? GetCache(Visual target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        return target.GetValue(CacheProperty);
+    }
+
+    public static void SetCache(Visual target, CacheMode? value)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        target.SetValue(CacheProperty, value);
     }
 
     public static string? GetPlay(Animatable target)
@@ -105,6 +151,31 @@ public static class Animate
         target.SetValue(WhenProperty, value);
     }
 
+    private static void PlayTrigger(Visual target)
+    {
+        if (Avalonia.Controls.TopLevel.GetTopLevel(target) is not null)
+        {
+            _ = PlayAsync(target);
+            return;
+        }
+
+        var state = Playing.GetOrCreateValue(target);
+        if (state.PendingAttach is not null)
+        {
+            return;
+        }
+
+        void OnAttached(object? sender, VisualTreeAttachmentEventArgs e)
+        {
+            target.AttachedToVisualTree -= OnAttached;
+            state.PendingAttach = null;
+            _ = PlayAsync(target);
+        }
+
+        state.PendingAttach = OnAttached;
+        target.AttachedToVisualTree += OnAttached;
+    }
+
     private static void PlayOnScreen(Visual target)
     {
         if (Avalonia.Controls.TopLevel.GetTopLevel(target) is not null)
@@ -127,8 +198,20 @@ public static class Animate
 
     private static async Task PlayAsync(Visual target)
     {
+        var state = Playing.GetOrCreateValue(target);
+        var previous = state.Cts;
+        state.Cts = null;
+        var generation = ++state.Generation;
+        previous?.Cancel();
+
         if (GetPlay(target) is not { } key || MotionScale.Current.Multiplier <= 0)
         {
+            if (state.Generation == generation && state.Caching)
+            {
+                state.Caching = false;
+                target.ClearValue(Visual.CacheModeProperty);
+            }
+
             return;
         }
 
@@ -136,7 +219,46 @@ public static class Animate
         var duration = Resource<TimeSpan>(key + ".Duration");
         animation.Duration = MotionScale.Current.Scale(duration);
         target.SetValue(PlayedProperty, target.GetValue(PlayedProperty) + 1);
-        await animation.RunAsync(target).ConfigureAwait(true);
+
+        var cts = new CancellationTokenSource();
+        state.Cts = cts;
+        if (GetCache(target) is { } cache)
+        {
+            target.CacheMode = cache;
+            state.Caching = true;
+        }
+
+        void OnDetached(object? sender, VisualTreeAttachmentEventArgs e)
+        {
+            if (state.Generation == generation)
+            {
+                cts.Cancel();
+            }
+        }
+
+        target.DetachedFromVisualTree += OnDetached;
+        try
+        {
+            await animation.RunAsync(target, cts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            target.DetachedFromVisualTree -= OnDetached;
+            if (state.Generation == generation)
+            {
+                state.Cts = null;
+                if (state.Caching)
+                {
+                    state.Caching = false;
+                    target.ClearValue(Visual.CacheModeProperty);
+                }
+            }
+
+            cts.Dispose();
+        }
     }
 
     public static string? GetTransitions(Animatable target)
