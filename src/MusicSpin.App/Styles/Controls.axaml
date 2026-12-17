@@ -571,9 +571,10 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="IBeam" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Panel>
+                <Panel Background="{TemplateBinding Background}">
                     <TextBlock Name="PART_Watermark"
                                Text="{TemplateBinding PlaceholderText}"
                                Foreground="{DynamicResource Fg2Brush}"
