@@ -103,7 +103,7 @@ Only the `.ico`, the 64 px PNG and the 128 px PNG are Avalonia resources. The ma
 
 - matrix: `ubuntu-latest`, `windows-latest`, `macos-latest`;
 - installs FFmpeg 9.1 with `eng/get-ffmpeg.sh` / `.ps1`;
-- `dotnet restore`, `dotnet build -c Release`, then the three test projects, the Core and CLI ones with code coverage (see [Coverage](#coverage)). Every project runs even if an earlier one fails;
+- `dotnet restore`, `dotnet build -c Release` (which builds the host RID's `native/msaudio`), cross-architecture `native/msaudio` build (`linux-arm64`, `win-arm64`, `osx-x64`) on the same runner, then the three test projects, the Core and CLI ones with code coverage (see [Coverage](#coverage)). Every project runs even if an earlier one fails;
 - CLI smoke test: `music-spin --help`, and `doctor --backend null --json`, which must exit 0. If the FFmpeg download failed, the FFmpeg-backed tests skip themselves and this step fails the job (exit 6);
 - a `coverage summary` job merges the per-OS coverage into the run's summary page. It never fails the run.
 
