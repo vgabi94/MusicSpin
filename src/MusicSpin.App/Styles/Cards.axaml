@@ -118,7 +118,9 @@
     </Style>
 
     <Style Selector="TextBlock.cardTitle">
-        <Setter Property="FontSize" Value="{StaticResource CardTitleFontSize}" />
+        <Setter Property="FontSize" Value="{StaticResource SongTitleFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource SongTitleLineHeight}" />
+        <Setter Property="LetterSpacing" Value="{StaticResource SongTitleLetterSpacing}" />
         <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
         <Setter Property="Margin" Value="{StaticResource CardTitleMargin}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -131,9 +133,13 @@
         <Setter Property="Margin" Value="{StaticResource CardDetailsMargin}" />
     </Style>
     <Style Selector="controls|TrimFirstPanel.cardDetails > TextBlock">
-        <Setter Property="FontSize" Value="{StaticResource SmallFontSize}" />
+        <Setter Property="FontSize" Value="{StaticResource SongDetailsFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource SongDetailsLineHeight}" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="controls|TrimFirstPanel.cardDetails > ContentControl">
+        <Setter Property="Padding" Value="{StaticResource CardHiResPadding}" />
     </Style>
 </Styles>

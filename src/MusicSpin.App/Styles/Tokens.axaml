@@ -13,9 +13,15 @@
             <SolidColorBrush x:Key="LineBrush" Color="#12FFFFFF" />
             <SolidColorBrush x:Key="FgBrush" Color="#EEF0F4" />
             <SolidColorBrush x:Key="Fg2Brush" Color="#9AA1AD" />
-            <!-- The player bar's Exclusive pill (#191): red while exclusive, a dim grey while shared. -->
-            <SolidColorBrush x:Key="ExclusiveBrush" Color="#FF5A6A" />
-            <SolidColorBrush x:Key="ExclusiveOffBrush" Color="#5E6470" />
+            <SolidColorBrush x:Key="ExclusiveBrush" Color="#FF7181" />
+            <SolidColorBrush x:Key="ExclusiveOffBrush" Color="#C0C7D3" />
+            <SolidColorBrush x:Key="ExclusiveTrackBrush" Color="#252934" />
+            <SolidColorBrush x:Key="ExclusiveEdgeBrush" Color="#8D98A9" />
+            <SolidColorBrush x:Key="ExclusiveThumbBrush" Color="#231217" />
+            <SolidColorBrush x:Key="HiResBackgroundBrush" Color="#322B1E" />
+            <SolidColorBrush x:Key="HiResBorderBrush" Color="#615034" />
+            <SolidColorBrush x:Key="HiResBarsBrush" Color="#E6C16B" />
+            <SolidColorBrush x:Key="HiResBrush" Color="#F1CE7B" />
             <SolidColorBrush x:Key="BannerBrush" Color="#33E8A03C" />
             <SolidColorBrush x:Key="PlaceholderBrush" Color="#2A2E37" />
             <SolidColorBrush x:Key="PlaceholderInkBrush" Color="#C9CED8" />
@@ -66,7 +72,14 @@
             <SolidColorBrush x:Key="FgBrush" Color="#1B1C1F" />
             <SolidColorBrush x:Key="Fg2Brush" Color="#6C6F76" />
             <SolidColorBrush x:Key="ExclusiveBrush" Color="#C8283E" />
-            <SolidColorBrush x:Key="ExclusiveOffBrush" Color="#A3A3A6" />
+            <SolidColorBrush x:Key="ExclusiveOffBrush" Color="#505865" />
+            <SolidColorBrush x:Key="ExclusiveTrackBrush" Color="#E4E5E8" />
+            <SolidColorBrush x:Key="ExclusiveEdgeBrush" Color="#687180" />
+            <SolidColorBrush x:Key="ExclusiveThumbBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="HiResBackgroundBrush" Color="#FFF2CF" />
+            <SolidColorBrush x:Key="HiResBorderBrush" Color="#D7BC7B" />
+            <SolidColorBrush x:Key="HiResBarsBrush" Color="#946300" />
+            <SolidColorBrush x:Key="HiResBrush" Color="#78500A" />
             <SolidColorBrush x:Key="BannerBrush" Color="#33C0782A" />
             <SolidColorBrush x:Key="PlaceholderBrush" Color="#D3CEC5" />
             <SolidColorBrush x:Key="PlaceholderInkBrush" Color="#4A4C52" />
@@ -175,8 +188,7 @@
     <SolidColorBrush x:Key="ThumbOverlayInkBrush" Color="#FFFFFF" />
     <!-- Text and icons on an accent fill (the mockup's black on the accent). -->
     <SolidColorBrush x:Key="OnAccentBrush" Color="#000000" />
-    <!-- The HI-RES badge (mockup: .hires) and a refused typed value (mockup: .bad). -->
-    <SolidColorBrush x:Key="HiResBrush" Color="#D4B25A" />
+    <!-- A refused typed value (mockup: .bad). -->
     <SolidColorBrush x:Key="InvalidBrush" Color="#E5484D" />
     <!-- A left-out radio tag (mockup: .tag.exc): its dashed edge at 60%, its "−" in full, the strike through its name at 80%. -->
     <SolidColorBrush x:Key="ExcludedEdgeBrush" Color="#99E5484D" />

@@ -35,11 +35,12 @@ public sealed class NowPlayingInfoTests
     private const string Soloists = "Susan Gritton (soprano), Catherine Wyn-Rogers (mezzo-soprano), Timothy Robinson (tenor), Alastair Miles (bass), "
                                     + "Scottish Chamber Orchestra, Sir Charles Mackerras";
 
+    // The first and last overflow the 1440 window, but fit below the full album title.
     private static readonly string[] MozartTracks =
     [
-        "Wolfgang Amadeus Mozart: Symphony No. 29 in A major, K201 - I. Allegro moderato",
+        "Wolfgang Amadeus Mozart: Symphony No. 29 in A major, K201 - I. Allegro moderato (Live)",
         "Wolfgang Amadeus Mozart: Symphony No. 29 in A major, K201 - II. Andante",
-        "Wolfgang Amadeus Mozart: Requiem in D minor, K626 - III. Sequentia: Rex tremendae",
+        "Wolfgang Amadeus Mozart: Requiem in D minor, K626 - III. Sequentia: Rex tremendae (Live)",
     ];
 
     /// <summary>One word with no spaces, far longer than any window.</summary>

@@ -19,7 +19,7 @@
     </Style>
     <!--
       The song, at least its width and up to the middle; the volume, the transport and the analyzer, as wide as the room
-      allows up to a limit, then centred; the format and the buttons (#133, #189).
+      allows up to a limit, then centred; the format and the queue button (#133, #189).
     -->
     <Style Selector="controls|PlayerColumns.playerColumns">
         <Setter Property="Spacing" Value="{StaticResource PlayerBarGap}" />
@@ -67,7 +67,9 @@
         <Setter Property="Rest" Value="{StaticResource MarqueeRest}" />
     </Style>
     <Style Selector="TextBlock.playerTitle">
-        <Setter Property="FontSize" Value="{StaticResource PlayerTitleFontSize}" />
+        <Setter Property="FontSize" Value="{StaticResource SongTitleFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource SongTitleLineHeight}" />
+        <Setter Property="LetterSpacing" Value="{StaticResource SongTitleLetterSpacing}" />
         <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
     </Style>
     <Style Selector="Grid.titleLine controls|Marquee">
@@ -84,7 +86,8 @@
         <Setter Property="Height" Value="{StaticResource PlayerHeartIconSize}" />
     </Style>
     <Style Selector="TextBlock.playerArtist">
-        <Setter Property="FontSize" Value="{StaticResource PlayerArtistFontSize}" />
+        <Setter Property="FontSize" Value="{StaticResource SongDetailsFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource SongDetailsLineHeight}" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
     </Style>
 
@@ -102,58 +105,59 @@
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
 
-    <!--
-      Exclusive mode (#191; the same switch as Settings › Audio), after Repeat: a red pill like HI-RES while
-      exclusive, dim grey while shared, a dashed red edge and a "!" when exclusive was asked for but the player plays
-      shared. Faded while the player restarts.
-    -->
+    <!-- The warning replaces the switch when the device falls back to shared mode. -->
     <Style Selector="Button.exclusive">
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{DynamicResource ExclusiveOffBrush}" />
         <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
     </Style>
-    <Style Selector="Button.exclusive Rectangle.edge">
-        <Setter Property="Stroke" Value="{DynamicResource ExclusiveOffBrush}" />
-        <Setter Property="StrokeThickness" Value="{StaticResource ExclusiveEdgeThickness}" />
-        <Setter Property="RadiusX" Value="{StaticResource ExclusiveRadius}" />
-        <Setter Property="RadiusY" Value="{StaticResource ExclusiveRadius}" />
-    </Style>
     <Style Selector="Button.exclusive StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
-        <Setter Property="Margin" Value="{StaticResource ExclusivePadding}" />
+        <Setter Property="Spacing" Value="{StaticResource ExclusiveGap}" />
+    </Style>
+    <Style Selector="Button.exclusive StackPanel > Panel">
+        <Setter Property="Width" Value="{StaticResource ExclusiveTrackWidth}" />
+        <Setter Property="Height" Value="{StaticResource ExclusiveTrackHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.exclusive Border.switchTrack">
+        <Setter Property="Background" Value="{DynamicResource ExclusiveTrackBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ExclusiveEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource Hairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource ExclusiveRadius}" />
+        <Setter Property="Padding" Value="{StaticResource ExclusiveTrackPadding}" />
+    </Style>
+    <Style Selector="Button.exclusive Ellipse">
+        <Setter Property="Width" Value="{StaticResource ExclusiveThumbSize}" />
+        <Setter Property="Height" Value="{StaticResource ExclusiveThumbSize}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Fill" Value="{DynamicResource ExclusiveOffBrush}" />
     </Style>
     <Style Selector="Button.exclusive TextBlock">
-        <Setter Property="FontSize" Value="{StaticResource HiResFontSize}" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="LetterSpacing" Value="{StaticResource HiResLetterSpacing}" />
+        <Setter Property="FontSize" Value="{StaticResource ExclusiveFontSize}" />
+        <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
     </Style>
-    <Style Selector="Button.exclusive:pointerover">
-        <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
+    <Style Selector="Button.exclusive:pointerover, Button.exclusive.on">
+        <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
     </Style>
-    <Style Selector="Button.exclusive:pointerover Rectangle.edge">
-        <Setter Property="Stroke" Value="{DynamicResource Fg2Brush}" />
+    <Style Selector="Button.exclusive.on Border.switchTrack">
+        <Setter Property="Background" Value="{DynamicResource ExclusiveBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ExclusiveBrush}" />
     </Style>
-    <Style Selector="Button.exclusive.on">
-        <Setter Property="Foreground" Value="{DynamicResource ExclusiveBrush}" />
+    <Style Selector="Button.exclusive.on Ellipse">
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Fill" Value="{DynamicResource ExclusiveThumbBrush}" />
     </Style>
-    <Style Selector="Button.exclusive.on Rectangle.edge">
-        <Setter Property="Stroke" Value="{DynamicResource ExclusiveBrush}" />
-    </Style>
-    <Style Selector="Button.exclusive.refused">
-        <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
-    </Style>
-    <Style Selector="Button.exclusive.refused Rectangle.edge">
-        <Setter Property="StrokeDashArray" Value="3,2" />
-    </Style>
-    <Style Selector="Button.exclusive TextBlock.warning">
+    <Style Selector="Button.exclusive.refused controls|Icon">
         <Setter Property="Foreground" Value="{DynamicResource ExclusiveBrush}" />
     </Style>
     <Style Selector="Button.exclusive:disabled">
         <Setter Property="Opacity" Value="{StaticResource TransportDisabledOpacity}" />
     </Style>
 
-    <!-- Round icon buttons: the speaker, the queue and the cog. -->
+    <!-- Round icon buttons: the speaker and queue. -->
     <Style Selector="Button.round">
         <Setter Property="Width" Value="{StaticResource RoundButtonSize}" />
         <Setter Property="Height" Value="{StaticResource RoundButtonSize}" />
@@ -181,8 +185,6 @@
         <Setter Property="Width" Value="{StaticResource SpeakerIconSize}" />
         <Setter Property="Height" Value="{StaticResource SpeakerIconSize}" />
         <Setter Property="ViewBox" Value="{StaticResource SpeakerViewBox}" />
-    </Style>
-    <Style Selector="Panel.speaker controls|Icon.wave">
         <Setter Property="IsStroked" Value="True" />
         <Setter Property="StrokeThickness" Value="{StaticResource SpeakerStrokeThickness}" />
     </Style>
@@ -249,7 +251,7 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <!-- The transport's buttons centred over the position, the Exclusive pill after them (#191). -->
+    <!-- The transport's buttons centred over the position, the Exclusive switch after them (#191). -->
     <Style Selector="controls|TrailedRow.transportRow">
         <Setter Property="Spacing" Value="{StaticResource TransportGap}" />
         <Setter Property="TrailerWidth" Value="{StaticResource ExclusiveSlotWidth}" />
@@ -346,6 +348,10 @@
         <Setter Property="FontFeatures" Value="+tnum" />
         <Setter Property="TextAlignment" Value="Right" />
     </Style>
+    <!-- Match the scrub bar height so the whole transport stays centred. -->
+    <Style Selector="TextBox.elapsed /template/ TextPresenter#PART_TextPresenter">
+        <Setter Property="LineHeight" Value="{StaticResource ProgressLineHeight}" />
+    </Style>
     <Style Selector="TextBox.elapsed:focus">
         <Setter Property="TextAlignment" Value="Left" />
     </Style>
@@ -359,7 +365,7 @@
         <Setter Property="IsVisible" Value="True" />
     </Style>
 
-    <!-- The right-hand side: the format, then the queue and settings buttons. -->
+    <!-- The right-hand side: the format, then the queue button. -->
     <Style Selector="Grid.right">
         <Setter Property="ColumnSpacing" Value="{StaticResource PlayerRightGap}" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -368,19 +374,6 @@
         <Setter Property="HorizontalAlignment" Value="Right" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalSpacing" Value="{StaticResource TechGap}" />
-    </Style>
-    <Style Selector="Border.hiRes">
-        <Setter Property="Padding" Value="{StaticResource HiResPadding}" />
-        <Setter Property="CornerRadius" Value="{StaticResource HiResRadius}" />
-        <Setter Property="BorderThickness" Value="{StaticResource Hairline}" />
-        <Setter Property="BorderBrush" Value="{StaticResource HiResBrush}" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Border.hiRes > TextBlock">
-        <Setter Property="FontSize" Value="{StaticResource HiResFontSize}" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="LetterSpacing" Value="{StaticResource HiResLetterSpacing}" />
-        <Setter Property="Foreground" Value="{StaticResource HiResBrush}" />
     </Style>
     <Style Selector="Border.badge">
         <Setter Property="Padding" Value="{StaticResource BadgePadding}" />
@@ -392,28 +385,21 @@
     </Style>
     <Style Selector="Border.badge > TextBlock">
         <Setter Property="FontSize" Value="{StaticResource PlayerRightFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource PlayerRightLineHeight}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
     </Style>
     <Style Selector="Run.formatName">
-        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
     </Style>
-    <Style Selector="StackPanel.playerButtons">
-        <Setter Property="Orientation" Value="Horizontal" />
-        <Setter Property="Spacing" Value="{StaticResource PlayerButtonsGap}" />
+    <Style Selector="Panel.counted">
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="controls|Icon.queue">
         <Setter Property="Width" Value="{StaticResource QueueIconSize}" />
         <Setter Property="Height" Value="{StaticResource QueueIconSize}" />
         <Setter Property="IsStroked" Value="True" />
-    </Style>
-    <Style Selector="controls|Icon.cog">
-        <Setter Property="Width" Value="{StaticResource CogIconSize}" />
-        <Setter Property="Height" Value="{StaticResource CogIconSize}" />
-        <Setter Property="IsStroked" Value="True" />
-        <Setter Property="StrokeThickness" Value="{StaticResource CogStrokeThickness}" />
     </Style>
     <!-- The queue's count (mockup: .qbtn b), over the button's top right corner; clicks go through to the button. -->
     <Style Selector="Panel.counted > Border.count">

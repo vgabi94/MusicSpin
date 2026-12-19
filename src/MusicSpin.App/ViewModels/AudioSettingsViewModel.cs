@@ -12,7 +12,7 @@ namespace MusicSpin.App.ViewModels;
 /// saved as <c>outputDevice</c>), exclusive mode (saved as <c>exclusiveMode</c>), and what the player plays through now.
 /// Output options apply only when the player starts, so a change restarts it: the queue and the position come back, and
 /// the music goes on if it was playing. Volume levelling (#139) and the equalizer (#141, <see cref="Equalizer"/>) apply at
-/// once, without a restart. The player bar's Exclusive pill (#191) is the same switch: <see cref="ToggleExclusiveCommand"/>.
+/// once, without a restart. The player bar's Exclusive switch (#191) uses <see cref="ToggleExclusiveCommand"/>.
 /// Volume in decibels (#39) only changes how the player bar shows the volume: <see cref="VolumeViewModel.InDecibels"/>.
 /// </summary>
 public sealed partial class AudioSettingsViewModel : ObservableObject
@@ -90,7 +90,7 @@ public sealed partial class AudioSettingsViewModel : ObservableObject
     /// <summary>The device button's text: "System default", the device's name, or "… (not connected)".</summary>
     public string DeviceLabel => Label(Device);
 
-    /// <summary>Exclusive mode: the switch, and the player bar's pill; a change restarts the player.</summary>
+    /// <summary>Exclusive mode: both switches share this setting. A change restarts the player.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsExclusiveRefused), nameof(ExclusiveTip))]
     public partial bool Exclusive { get; set; }
@@ -102,7 +102,7 @@ public sealed partial class AudioSettingsViewModel : ObservableObject
     public bool IsExclusiveRefused
         => Exclusive && !IsRestarting && _player.Output is { Exclusive: false } output && !ReferenceEquals(output, _outputBeforeRestart);
 
-    /// <summary>The pill's tooltip and accessible name: on, off, or asked but shared with the player's reason.</summary>
+    /// <summary>The player switch's tooltip and accessible name: on, off, or asked but shared with the player's reason.</summary>
     public string ExclusiveTip => IsExclusiveRefused
         ? ExclusiveRefusedTip + (_player.Output?.Notice is { } notice ? $"\n{notice}" : string.Empty) + "\nClick for shared mode."
         : Exclusive ? ExclusiveOnTip : ExclusiveOffTip;
@@ -249,7 +249,7 @@ public sealed partial class AudioSettingsViewModel : ObservableObject
         return RestartAsync();
     }
 
-    /// <summary>The player bar's pill (#191): flips the switch, so saved and restarted as from Settings.</summary>
+    /// <summary>The player bar's switch (#191) saves and restarts the player just as Settings does.</summary>
     [RelayCommand(CanExecute = nameof(CanChange))]
     private void ToggleExclusive() => Exclusive = !Exclusive;
 

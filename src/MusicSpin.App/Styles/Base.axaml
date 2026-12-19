@@ -20,6 +20,12 @@
         <Setter Property="WindowDecorationsTheme" Value="{StaticResource ShellDecorations}" />
     </Style>
 
+    <Style Selector="controls|Icon">
+        <Setter Property="StrokeThickness" Value="{StaticResource IconStrokeThickness}" />
+    </Style>
+    <Style Selector="controls|RadioIcon">
+        <Setter Property="StrokeThickness" Value="{StaticResource IconStrokeThickness}" />
+    </Style>
     <Style Selector="controls|Icon.stroke">
         <Setter Property="IsStroked" Value="True" />
     </Style>

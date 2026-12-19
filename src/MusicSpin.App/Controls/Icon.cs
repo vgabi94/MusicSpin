@@ -43,8 +43,8 @@ public sealed class Icon : Control
     }
 
     /// <summary>
-    /// The area of the path's coordinate space to fit (null: the path's own bounds). Icons drawn in layers (a filled
-    /// speaker and stroked waves) share one, so they line up.
+    /// The area of the path's coordinate space to fit (null: the path's own bounds). Icons drawn in layers (the
+    /// speaker and its waves) share one, so they line up.
     /// </summary>
     public Rect? ViewBox
     {

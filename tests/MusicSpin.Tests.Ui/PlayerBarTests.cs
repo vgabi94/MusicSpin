@@ -116,7 +116,7 @@ public sealed class PlayerBarTests
     private static readonly string[] BarParts =
     [
         "MiniButton", "Meta", "TitleMarquee", "ArtistMarquee", "Volume", "MuteButton", "VolumeBar", "VolumeBox", "Shuffle", "Previous",
-        "PlayPause", "Next", "Repeat", "ElapsedBox", "PositionBar", "DurationText", "Analyzer", "ExclusiveButton", "Right", "QueueButton", "SettingsButton",
+        "PlayPause", "Next", "Repeat", "ElapsedBox", "PositionBar", "DurationText", "Analyzer", "ExclusiveButton", "Right", "QueueButton",
     ];
 
     private static Rect[] BarLayout(AppHarness app) => [.. BarParts.Select(n => Gui.BoundsIn(app.Window, Find<Control>(app, n)))];
@@ -167,7 +167,7 @@ public sealed class PlayerBarTests
     [InlineData(1280)] // the window's smallest
     [InlineData(1440)]
     [InlineData(2560)] // the transport at its widest, the rest of the room on either side
-    public async Task Song_then_volume_then_transport_then_analyzer_then_the_format_and_buttons(double width)
+    public async Task Song_then_volume_then_transport_then_analyzer_then_the_format_and_queue_button(double width)
     {
         await using var app = await AppHarness.OpenAsync(new AppOptions { Scripted = true, Width = width });
         await SetAsync(app, Status());
@@ -181,15 +181,15 @@ public sealed class PlayerBarTests
         Assert.Equal(Of("Transport").Right + gap, Of("Analyzer").X, 1); // the analyzer right after it
         Assert.True(Of("Analyzer").Right + gap <= Of("Tech").X + 0.5, "the format keeps to its column");
         Assert.True(Of("Tech").Right < Of("QueueButton").X);
-        Assert.True(Of("SettingsButton").Right <= app.Window.Bounds.Width);
+        Assert.True(Of("QueueButton").Right <= app.Window.Bounds.Width);
         Assert.True(Of("Shuffle").X >= Of("Transport").X && Of("Repeat").Right <= Of("Transport").Right, "the transport's buttons fit");
 
-        // The Exclusive pill right after Repeat, inside the transport (#191); the play button over the position's middle,
-        // or on the narrowest window a little left of it, so the pill fits.
+        // The Exclusive switch right after Repeat, inside the transport (#191); the play button over the position's middle,
+        // or on the narrowest window a little left of it, so the switch fits.
         var transportGap = (double)app.Window.FindResource("TransportGap")!;
         var slot = (double)app.Window.FindResource("ExclusiveSlotWidth")!;
         Assert.Equal(Of("Repeat").Right + transportGap, Of("ExclusiveButton").X, 1);
-        Assert.True(Of("ExclusiveButton").X + slot <= Of("Transport").Right + 0.5, "the pill's slot fits the transport");
+        Assert.True(Of("ExclusiveButton").X + slot <= Of("Transport").Right + 0.5, "the switch's slot fits the transport");
         var offCentre = Of("PositionBar").Center.X - Of("PlayPause").Center.X;
         if (width > 1280)
         {
@@ -197,7 +197,7 @@ public sealed class PlayerBarTests
         }
         else
         {
-            Assert.InRange(offCentre, 0, 32); // moved left only as far as the pill needs
+            Assert.InRange(offCentre, 0, 32); // moved left only as far as the switch needs
         }
 
         var middle = (Of("Song").X + songMin + Of("Right").X) / 2; // between the song's narrowest and the right
@@ -260,8 +260,8 @@ public sealed class PlayerBarTests
     [Trait("Category", "Unhappy")]
     [InlineData(400, 150, 125)] // room for both: the row centred
     [InlineData(331, 150, 90)] // just room: still centred (rounded down to a whole pixel)
-    [InlineData(273, 150, 33)] // the narrowest window's transport: the row moves left just enough for the pill
-    [InlineData(200, 150, 0)] // no room even at the start: the row starts there, the pill runs past the end
+    [InlineData(273, 150, 33)] // the narrowest window's transport: the row moves left just enough for the switch
+    [InlineData(200, 150, 0)] // no room even at the start: the row starts there, the switch runs past the end
     [InlineData(0, 150, 0)] // not laid out yet
     public void A_trailed_row_stays_centred_and_moves_left_only_as_far_as_its_trailer_needs(double width, double row, double expected)
     {
@@ -481,11 +481,11 @@ public sealed class PlayerBarTests
         string Label() => string.Concat(Find<TextBlock>(app, "FormatText").Inlines!.OfType<Run>().Select(r => r.Text));
 
         Assert.Equal("FLAC 24 bit, 192 kHz, 6431k, Stereo", Label());
-        Assert.True(Find<Border>(app, "HiRes").IsVisible);
+        Assert.True(Find<ContentControl>(app, "HiRes").IsVisible);
 
         await SetAsync(app, Status(track: PlayerBarLogicTests.Track("/m/b.mp3", "mp3", 44_100, null, 2, 320_000, false)));
         Assert.Equal("MP3 44.1 kHz, 320k, Stereo", Label());
-        Assert.False(Find<Border>(app, "HiRes").IsVisible);
+        Assert.False(Find<ContentControl>(app, "HiRes").IsVisible);
     }
 
     [AvaloniaFact]
@@ -1227,10 +1227,10 @@ public sealed class PlayerBarTests
         return data;
     }
 
-    /// <summary>The Exclusive pill after the analyzer (#191): on, asked for but played shared, and waiting for a restart. Off is in the bar's other snapshots.</summary>
+    /// <summary>The Exclusive switch after Repeat (#191): on, asked for but played shared, and waiting for a restart. Off is in the bar's other snapshots.</summary>
     [AvaloniaTheory]
     [MemberData(nameof(ExclusiveSnapshots))]
-    public async Task Snapshot_of_the_player_bar_with_the_Exclusive_pill(string state, AppTheme theme)
+    public async Task Snapshot_of_the_player_bar_with_the_Exclusive_switch(string state, AppTheme theme)
     {
         var flac = PlayerBarLogicTests.Track("/m/a.flac", "flac", 192_000, 24, 2, 6_431_000, true, hiRes: true);
         await using var app = await AppHarness.OpenAsync(new AppOptions
@@ -1241,19 +1241,25 @@ public sealed class PlayerBarTests
         });
         var output = new OutputInfo("scripted", null, Exclusive: state != "refused", Notice: state == "refused" ? "The device refused 24-bit." : null);
         await SetAsync(app, Status(state: PlayerState.Playing, track: flac) with { Output = output });
-        var pill = Find<Button>(app, "ExclusiveButton");
-        if (state == "restarting")
+        var button = Find<Button>(app, "ExclusiveButton");
+        try
         {
-            app.Scripted!.ConnectGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Gui.Click(app.Window, pill);
-            await Gui.UntilAsync(() => app.Scripted.ConnectsWaiting == 1, "the restart connecting");
-            Assert.False(pill.IsEffectivelyEnabled);
-        }
+            if (state == "restarting")
+            {
+                app.Scripted!.ConnectGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Gui.Click(app.Window, button);
+                await Gui.UntilAsync(() => app.Scripted.ConnectsWaiting == 1, "the restart connecting");
+                Assert.False(button.IsEffectivelyEnabled);
+            }
 
-        Assert.Equal(state == "refused", pill.Classes.Contains("refused"));
-        app.Window.MouseMove(new Point(700, 300)); // away from the bar
-        Snapshots.Match(app.Window, Find<PlayerBar>(app, "PlayerBarView"), $"player-bar-exclusive-{state}-{theme.ToString().ToLowerInvariant()}");
-        app.Scripted!.ConnectGate?.TrySetResult();
+            Assert.Equal(state == "refused", button.Classes.Contains("refused"));
+            app.Window.MouseMove(new Point(700, 300)); // away from the bar
+            Snapshots.Match(app.Window, Find<PlayerBar>(app, "PlayerBarView"), $"player-bar-exclusive-{state}-{theme.ToString().ToLowerInvariant()}");
+        }
+        finally
+        {
+            app.Scripted!.ConnectGate?.TrySetResult();
+        }
     }
 
     /// <summary>The volume in decibels (#39): −12 dB, four fifths of the loudness bar, and the wider box.</summary>

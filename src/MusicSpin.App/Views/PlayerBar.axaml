@@ -2,8 +2,8 @@
   The player bar (mockup: .player), left to right, each part in a column of its own width (#133), so nothing in it moves
   for a long name, a new track or the time: the song (the playing album's sleeve with its record, which opens Now
   Playing; the title and its heart; "artist · album", each scrolling to its end and back when too long); the volume; the
-  transport over the position, with the Exclusive mode pill after Repeat; the spectrum analyzer; the format, the queue
-  button and the settings button.
+  transport over the position, with the Exclusive mode switch after Repeat; the spectrum analyzer; the format and the
+  queue button.
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -92,9 +92,9 @@
                             AutomationProperties.Name="{Binding PlayerBar.Volume.MuteTip}">
                         <Panel Classes="speaker">
                             <controls:Icon Data="{StaticResource Speaker}" />
-                            <controls:Icon Name="WaveNear" Classes="wave" Data="{StaticResource SpeakerWaveNear}" IsVisible="{Binding !PlayerBar.Volume.IsSilent}" />
-                            <controls:Icon Name="WaveFar" Classes="wave" Data="{StaticResource SpeakerWaveFar}" IsVisible="{Binding PlayerBar.Volume.IsFull}" />
-                            <controls:Icon Name="MutedCross" Classes="wave" Data="{StaticResource SpeakerMuted}" IsVisible="{Binding PlayerBar.Volume.IsSilent}" />
+                            <controls:Icon Name="WaveNear" Data="{StaticResource SpeakerWaveNear}" IsVisible="{Binding !PlayerBar.Volume.IsSilent}" />
+                            <controls:Icon Name="WaveFar" Data="{StaticResource SpeakerWaveFar}" IsVisible="{Binding PlayerBar.Volume.IsFull}" />
+                            <controls:Icon Name="MutedCross" Data="{StaticResource SpeakerMuted}" IsVisible="{Binding PlayerBar.Volume.IsSilent}" />
                         </Panel>
                     </Button>
                     <controls:ScrubBar Name="VolumeBar"
@@ -124,7 +124,7 @@
                 </StackPanel>
 
                 <StackPanel Name="Transport" Grid.Column="1" Classes="transport">
-                    <!-- The buttons centred over the position, the Exclusive pill after Repeat (#191). -->
+                    <!-- The buttons centred over the position, the Exclusive switch after Repeat (#191). -->
                     <controls:TrailedRow Classes="transportRow">
                         <StackPanel Classes="transportButtons">
                             <Button Name="Shuffle"
@@ -170,13 +170,15 @@
                                 Command="{Binding Audio.ToggleExclusiveCommand}"
                                 ToolTip.Tip="{Binding Audio.ExclusiveTip}"
                                 AutomationProperties.Name="{Binding Audio.ExclusiveTip}">
-                            <Panel>
-                                <Rectangle Classes="edge" />
-                                <StackPanel>
-                                    <TextBlock Text="EXCLUSIVE" />
-                                    <TextBlock Classes="warning" Text=" !" IsVisible="{Binding Audio.IsExclusiveRefused}" />
-                                </StackPanel>
-                            </Panel>
+                            <StackPanel>
+                                <Panel>
+                                    <Border Name="ExclusiveTrack" Classes="switchTrack" IsVisible="{Binding !Audio.IsExclusiveRefused}">
+                                        <Ellipse Name="ExclusiveThumb" />
+                                    </Border>
+                                    <controls:Icon Name="ExclusiveWarning" Data="{StaticResource Warning}" IsVisible="{Binding Audio.IsExclusiveRefused}" />
+                                </Panel>
+                                <TextBlock Text="Exclusive" />
+                            </StackPanel>
                         </Button>
                     </controls:TrailedRow>
 
@@ -219,44 +221,32 @@
 
             <Grid Name="Right" Classes="right" ColumnDefinitions="*,Auto">
                 <DockPanel Name="Tech" Classes="tech">
-                    <Border Name="HiRes" Classes="hiRes" DockPanel.Dock="Left" IsVisible="{Binding PlayerBar.IsHiRes}">
-                        <TextBlock Text="HI-RES" />
-                    </Border>
+                    <ContentControl Name="HiRes" Theme="{StaticResource HiResBadge}" DockPanel.Dock="Left" IsVisible="{Binding PlayerBar.IsHiRes}" />
                     <Border Name="FormatBadge" Classes="badge">
                         <TextBlock Name="FormatText" Classes="trim">
                             <Run Classes="formatName" Text="{Binding PlayerBar.FormatName}" /><Run Text="{Binding PlayerBar.FormatDetails}" />
                         </TextBlock>
                     </Border>
                 </DockPanel>
-                <StackPanel Grid.Column="1" Classes="playerButtons">
-                    <!-- The count sits on the button's corner, outside its round clip. -->
-                    <Panel Classes="counted">
-                        <Button Name="QueueButton"
-                                Classes="round"
-                                Classes.on="{Binding QueueDrawer.IsOpen}"
-                                Command="{Binding PlayerBar.ToggleQueueCommand}"
-                                ToolTip.Tip="Queue"
-                                AutomationProperties.Name="Queue">
-                            <controls:Icon Classes="queue" Data="{StaticResource Queue}" />
-                        </Button>
-                        <Border Name="QueueCount"
-                                Classes="count"
-                                IsVisible="{Binding PlayerBar.QueueBadgeText, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                ToolTip.Tip="{Binding PlayerBar.QueueCountText}"
-                                theming:Animate.Play="PulseAnimation"
-                                theming:Animate.Trigger="{Binding PlayerBar.QueuePulses}">
-                            <TextBlock Text="{Binding PlayerBar.QueueBadgeText}" />
-                        </Border>
-                    </Panel>
-                    <Button Name="SettingsButton"
+                <!-- The count sits on the button's corner, outside its round clip. -->
+                <Panel Grid.Column="1" Classes="counted">
+                    <Button Name="QueueButton"
                             Classes="round"
-                            Classes.on="{Binding Settings.IsOpen}"
-                            Command="{Binding Settings.OpenCommand}"
-                            ToolTip.Tip="Settings"
-                            AutomationProperties.Name="Settings">
-                        <controls:Icon Classes="cog" Data="{StaticResource Settings}" />
+                            Classes.on="{Binding QueueDrawer.IsOpen}"
+                            Command="{Binding PlayerBar.ToggleQueueCommand}"
+                            ToolTip.Tip="Queue"
+                            AutomationProperties.Name="Queue">
+                        <controls:Icon Classes="queue" Data="{StaticResource Queue}" />
                     </Button>
-                </StackPanel>
+                    <Border Name="QueueCount"
+                            Classes="count"
+                            IsVisible="{Binding PlayerBar.QueueBadgeText, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            ToolTip.Tip="{Binding PlayerBar.QueueCountText}"
+                            theming:Animate.Play="PulseAnimation"
+                            theming:Animate.Trigger="{Binding PlayerBar.QueuePulses}">
+                        <TextBlock Text="{Binding PlayerBar.QueueBadgeText}" />
+                    </Border>
+                </Panel>
             </Grid>
         </controls:PlayerColumns>
     </Border>

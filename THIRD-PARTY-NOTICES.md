@@ -16,7 +16,9 @@ MusicSpin itself is licensed under the GNU GPL, version 3 or later (see `LICENSE
 | [Avalonia](https://avaloniaui.net) 12, SkiaSharp, HarfBuzzSharp | MIT | Inside the desktop app executable |
 | [Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus) 0.94 (also used by Avalonia.FreeDesktop) | MIT | Inside the desktop app executable (the Linux MPRIS media controls) |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) 8.4 | MIT | Inside the desktop app executable |
-| [Inter](https://rsms.me/inter/) font (via Avalonia.Fonts.Inter) | SIL Open Font License 1.1 | Inside the desktop app executable |
+| [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (@fluentui/svg-icons 1.1.348) | MIT | Selected vector paths in the desktop app executable (license text below) |
+| [IBM Plex Sans](https://github.com/IBM/plex) font (Regular, Medium, SemiBold, Bold, v2.0.0) | SIL Open Font License 1.1 (`src/MusicSpin.App/Assets/Fonts/OFL-IBMPlexSans.txt`) | Inside the desktop app executable (the desktop app's UI font) |
+| [Inter](https://rsms.me/inter/) font (via Avalonia.Fonts.Inter) | SIL Open Font License 1.1 | Inside the desktop app executable (turntable deck markings and fallback) |
 | [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) font (Regular, v4.002) | SIL Open Font License 1.1 (`src/MusicSpin.App/Assets/Fonts/OFL-CormorantGaramond.txt`) | Inside the desktop app executable (the Walnut & Brass turntable's name plate) |
 | [Barlow Semi Condensed](https://github.com/jpt/barlow) font (Regular, SemiBold) | SIL Open Font License 1.1 (`src/MusicSpin.App/Assets/Fonts/OFL-BarlowSemiCondensed.txt`) | Inside the desktop app executable (the Carbon Signal turntable's name and speed readout) |
 | [Svg.Controls.Avalonia](https://github.com/wieslawsoltes/Svg.Skia) 12.0, Svg.Model, Svg.SceneGraph, ShimSkiaSharp 5.2 | MIT | Inside the desktop app executable (draws the turntable designs) |
@@ -36,3 +38,27 @@ LGPL code in its single-file executables:
 
 Only redistribute LGPL FFmpeg builds (`--enable-gpl`/`--enable-nonfree` builds must not be shipped with MusicSpin).
 `music-spin doctor` shows the license of the FFmpeg build it loaded.
+
+## Fluent UI System Icons
+
+MIT License
+
+Copyright (c) 2020 Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

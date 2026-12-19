@@ -152,8 +152,8 @@ src/MusicSpin.App/
   drawn half as wide at rest that widens under the pointer (after the bar's `ShowDelay`, until its `HideDelay`) with a
   faint track behind it, lighter while hovered and in the accent while dragged. Clicking beside the thumb pages. Only
   brushes, opacity and render transforms change, so it animates without layout.
-- **Symbols Inter lacks are icons.** Text is drawn in the bundled Inter; a character it lacks falls back to whatever
-  the OS has, and Linux often has nothing for symbols like the mockup's "＋". Such symbols are path icons
+- **Fonts and icons.** The app uses bundled IBM Plex Sans (with bundled Inter as fallback), so text renders alike on
+  every OS. Linux may lack a fallback for symbols like "＋". These and the Fluent icons are vector paths
   (`Icons/IconsResource.axaml`). `FontCoverageTests` checks every non-ASCII character in the views and the app's
   strings, with the few that every OS's fallback fonts draw listed in the test.
 - **Motion.** Settings › Motion multiplies every duration (Smooth 1, Fast 0.5, None 0). Views write
@@ -399,10 +399,10 @@ src/MusicSpin.App/
   the unit shown.
 - **The bar's layout (#133).** Each part has a column of its own width (`Metrics.axaml`), so a long name, a new track,
   the time growing a digit or the analyzer lighting up moves nothing else: the song (sleeve, title and heart, "artist ·
-  album") on the left, the format and the queue and settings buttons on the right, and between them the volume, the
+  album") on the left, the format and queue button on the right, and between them the volume, the
   transport and the analyzer, kept together and centred once the transport reaches its widest. The transport's buttons
-  stay centred over the position with the Exclusive pill after Repeat (`TrailedRow`); on a window too narrow for that
-  they move left just enough for the pill. The times sit in
+  stay centred over the position with the Exclusive switch after Repeat (`TrailedRow`). On a narrow window
+  they move left just enough for the switch. The times sit in
   columns that hold "0:00:00" in tabular digits. A title or "artist · album" too long for its place is a `Marquee`: it
   rests at the start, scrolls to the end, rests and scrolls back, moving only its text's render transform, by whole
   device pixels, on the app's clock (its timer sleeps through each rest). It starts again at the beginning for a new
@@ -412,7 +412,8 @@ src/MusicSpin.App/
   puts it back to Smooth when an app closes (#202).
 - **Analyzer.** `SpectrumViewModel` moves 16 bars and their peak dots on the app's clock while anything shows, and
   stops the clock once everything has fallen, so an idle analyzer neither ticks nor draws.
-- **Settings.** `SettingsViewModel` is a layer: the cog opens it over a light dim, and ✕, Esc or a click on the dim
+- **Settings.** The Settings button stays below the scrolling playlists in the left sidebar. It opens
+  `SettingsViewModel` over a light dim. ✕, Esc or a click on the dim
   closes it. The window's shortcuts (Space, Ctrl+arrows) are off while it's open; Tab stays inside it, and closing it
   gives the focus back. Every setting applies at once and is saved to `settings.json` (no Save button): the theme and
   Motion through `IAppearance`, the speed and Motion to the spin clock; the turntable design, the shelf's tilt and depth
@@ -443,10 +444,9 @@ src/MusicSpin.App/
   output is used at the next start, and the input held or waiting meanwhile is dropped (sent then, it would start a
   player while the old one still holds the data folder). Closing the window during a restart waits for it, then shuts
   down the player it started. Who owns the player doesn't change: one the CLI started is still left
-  playing when the window closes. "In use now" is `status.output`. The player bar's Exclusive pill (#191) is the same
-  switch (`ToggleExclusiveCommand`), so the two always agree; it waits while the player restarts, and when exclusive
-  was asked for but `status.output` says shared (the device refused the format, or was busy) it shows a dashed edge
-  and a "!", with the player's reason in its tooltip.
+  playing when the window closes. "In use now" is `status.output`. The player bar's Exclusive switch (#191) uses
+  `ToggleExclusiveCommand` and waits while the player restarts. When the user requests exclusive mode and
+  `status.output` reports shared mode, a warning icon replaces the switch track. The tooltip gives the player's reason.
 - **Settings › Audio › Equalizer.** `EqualizerViewModel` keeps a `GraphicEqualizer` of its own as the model (from
   settings.json at start): a change is made to it, shown and sent to a running player as the matching `eq`
   (`PlayerViewModel.SetEqualizerAsync`), then saved (`EqualizerSettings.ApplyTo`, with the user's presets) so a player
@@ -533,8 +533,7 @@ src/MusicSpin.App/
 
 ### UI tests
 
-`tests/MusicSpin.Tests.Ui` runs the real app headless with Skia (Inter as the font, so text renders alike on every
-OS). `Harness/` has:
+`tests/MusicSpin.Tests.Ui` runs the real app headless with Skia (bundled IBM Plex Sans as the font, so text renders alike on every OS). `Harness/` has:
 
 - `AppHarness`: the main window through `AppComposition` over a temporary data folder, a library scanned from fixture
   files, an in-process background player (`InProcessPlayer`, fake decoders, silent output) and a `FakeTimeProvider`;
