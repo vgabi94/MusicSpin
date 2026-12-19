@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using MusicSpin.App.Services;
 using MusicSpin.Core;
 using MusicSpin.Core.Equalization;
@@ -229,7 +229,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             throw new MusicSpinException(MusicSpinErrorCode.PlayerNotRunning, "The scripted player is not running.");
         }
 
-        var (clientStream, serverStream) = DuplexPipeStream.CreatePair();
+        var (clientStream, serverStream) = DuplexChannelStream.CreatePair();
         var connection = new Connection(serverStream);
         _connections[connection] = 0;
         _ = ServeAsync(connection, stop.Token);
@@ -523,16 +523,17 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
         }
     }
 
-    private sealed class DuplexPipeStream(PipeReader reader, PipeWriter writer) : Stream
+    private sealed class DuplexChannelStream(ChannelReader<byte[]> incoming, ChannelWriter<byte[]> outgoing) : Stream
     {
-        private readonly Stream _read = reader.AsStream();
-        private readonly Stream _write = writer.AsStream();
+        private readonly CancellationTokenSource _closed = new();
+        private ReadOnlyMemory<byte> _pending;
+        private int _disposed;
 
         public static (Stream Client, Stream Server) CreatePair()
         {
-            var c2s = new Pipe();
-            var s2c = new Pipe();
-            return (new DuplexPipeStream(s2c.Reader, c2s.Writer), new DuplexPipeStream(c2s.Reader, s2c.Writer));
+            var c2s = Channel.CreateUnbounded<byte[]>();
+            var s2c = Channel.CreateUnbounded<byte[]>();
+            return (new DuplexChannelStream(s2c.Reader, c2s.Writer), new DuplexChannelStream(c2s.Reader, s2c.Writer));
         }
 
         public override bool CanRead => true;
@@ -540,35 +541,118 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
         public override bool CanWrite => true;
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() => _write.Flush();
-        public override Task FlushAsync(CancellationToken cancellationToken) => _write.FlushAsync(cancellationToken);
-        public override int Read(byte[] buffer, int offset, int count) => _read.Read(buffer, offset, count);
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => _read.ReadAsync(buffer, cancellationToken);
+        public override void Flush() { }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => _write.Write(buffer, offset, count);
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => _write.WriteAsync(buffer, cancellationToken);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (buffer.IsEmpty)
+            {
+                return 0;
+            }
+
+            if (!_pending.IsEmpty)
+            {
+                return TakePending(buffer.Span);
+            }
+
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
+            try
+            {
+                while (true)
+                {
+                    if (incoming.TryRead(out var chunk))
+                    {
+                        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+                        if (chunk.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        _pending = chunk;
+                        return TakePending(buffer.Span);
+                    }
+
+                    if (!await incoming.WaitToReadAsync(linked.Token).ConfigureAwait(false))
+                    {
+                        return 0;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (_closed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new ObjectDisposedException(nameof(DuplexChannelStream));
+            }
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (count == 0)
+            {
+                return;
+            }
+
+            if (!outgoing.TryWrite(buffer.AsSpan(offset, count).ToArray()))
+            {
+                throw new IOException("The connection is closed.");
+            }
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (buffer.IsEmpty)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            if (!outgoing.TryWrite(buffer.ToArray()))
+            {
+                throw new IOException("The connection is closed.");
+            }
+
+            return ValueTask.CompletedTask;
+        }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                writer.Complete();
-                reader.Complete();
-                _write.Dispose();
-                _read.Dispose();
+                CloseOnce();
             }
 
             base.Dispose(disposing);
         }
 
-        public override async ValueTask DisposeAsync()
+        public override ValueTask DisposeAsync()
         {
-            await writer.CompleteAsync();
-            await reader.CompleteAsync();
-            await _write.DisposeAsync();
-            await _read.DisposeAsync();
-            await base.DisposeAsync();
+            CloseOnce();
+            return base.DisposeAsync();
+        }
+
+        private int TakePending(Span<byte> dst)
+        {
+            var n = Math.Min(dst.Length, _pending.Length);
+            _pending.Span[..n].CopyTo(dst);
+            _pending = _pending[n..];
+            return n;
+        }
+
+        private void CloseOnce()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            outgoing.TryComplete();
+            _closed.Cancel();
         }
     }
 }
