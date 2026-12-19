@@ -30,7 +30,6 @@
         <StyleInclude Source="avares://MusicSpin/Styles/Lists.axaml" />
         <StyleInclude Source="avares://MusicSpin/Styles/Cards.axaml" />
         <StyleInclude Source="avares://MusicSpin/Styles/Shelf.axaml" />
-        <StyleInclude Source="avares://MusicSpin/Styles/Crate.axaml" />
         <StyleInclude Source="avares://MusicSpin/Styles/Decks.axaml" />
         <StyleInclude Source="avares://MusicSpin/Styles/NowPlaying.axaml" />
         <StyleInclude Source="avares://MusicSpin/Styles/Queue.axaml" />

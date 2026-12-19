@@ -4,7 +4,7 @@ using Avalonia.Controls;
 namespace MusicSpin.App.Controls;
 
 /// <summary>
-/// Marks where an album's sleeve sits on the albums page (a card's art, a shelf sleeve, a crate record):
+/// Marks where an album's sleeve sits on the albums page (a card's art or a shelf sleeve):
 /// <c>controls:SceneSource.AlbumId="{Binding Album.Id}"</c>. The turntable scene starts from it.
 /// </summary>
 public static class SceneSource

@@ -664,8 +664,8 @@ public sealed class PlayerBarTests
     {
         await using var app = await OpenAsync(Status(position: 83));
         var bar = Find<ScrubBar>(app, "PositionBar");
-        var crateFlips = 0;
-        app.Window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Avalonia.Input.Key.Left), Command = new RelayCommand(() => crateFlips++) });
+        var windowLefts = 0;
+        app.Window.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Avalonia.Input.Key.Left), Command = new RelayCommand(() => windowLefts++) });
         bar.Focus(NavigationMethod.Tab);
         Gui.Settle();
 
@@ -680,7 +680,7 @@ public sealed class PlayerBarTests
         Key(app, Avalonia.Input.Key.Home, PhysicalKey.Home);
         Assert.Equal(0, await SentAsync(app, "seek", "seconds", 5));
 
-        Assert.Equal(0, crateFlips);
+        Assert.Equal(0, windowLefts);
         Assert.True(bar.Classes.Contains(":focus-visible") || bar.IsFocused);
         Assert.True(Gui.Find<Border>(bar, "PART_FocusRing").IsVisible);
     }

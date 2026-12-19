@@ -29,7 +29,6 @@ public sealed class MenusAndDragTests
     {
         Card,
         Sleeve,
-        CrateRecord,
         TrackRow,
         AlbumHeader,
         NowPlayingTrack,
@@ -56,9 +55,6 @@ public sealed class MenusAndDragTests
             case Kind.Sleeve:
                 page.ViewChoice = page.Views[1];
                 break;
-            case Kind.CrateRecord:
-                page.ViewChoice = AlbumsPageViewModel.CrateView;
-                break;
             case Kind.TrackRow:
             case Kind.AlbumHeader:
                 app.ViewModel.Sidebar.NavigateCommand.Execute(app.ViewModel.Sidebar.Tracks);
@@ -79,7 +75,6 @@ public sealed class MenusAndDragTests
         {
             Kind.Card => Gui.All<Button>(window).First(b => b.Classes.Contains("card") && b.DataContext is AlbumItemViewModel { Title: "Northern Lines" }),
             Kind.Sleeve => Gui.All<ShelfSleeve>(window).First(s => s.DataContext is AlbumItemViewModel { Title: "Northern Lines" }),
-            Kind.CrateRecord => Gui.All<Button>(window).First(b => b.Classes.Contains("crateRecord") && b.DataContext is CrateRecordViewModel { IsFront: true }),
             Kind.TrackRow => Gui.All<Border>(window).First(b => b.Classes.Contains("track") && b.DataContext is TrackRow { Item.Title: "The Paper" }),
             Kind.AlbumHeader => Gui.All<Border>(window).First(b => b.Classes.Contains("albumHeader")),
             _ => Gui.All<Button>(window).First(b => b.Classes.Contains("npTrack") && b.DataContext is NowPlayingTrackViewModel { Index: 1 }),
@@ -90,7 +85,6 @@ public sealed class MenusAndDragTests
     private static (string[] Ids, string Title, string Detail) Expected(Control item) => item.DataContext switch
     {
         AlbumItemViewModel album => (AlbumTracks(album.Album.Id), album.Title, "3 tracks"),
-        CrateRecordViewModel record => (AlbumTracks(record.Album.Album.Id), record.Album.Title, "3 tracks"),
         TrackAlbumHeaderViewModel header => (AlbumTracks(header.Album.Album.Id), header.Album.Title, "3 tracks"),
         TrackRow row => ([row.Item.Track.Id], row.Item.Title, row.Item.Artist),
         NowPlayingTrackViewModel track => ([track.Track.Id], track.Title, track.Track.Artist),
@@ -196,7 +190,6 @@ public sealed class MenusAndDragTests
     [AvaloniaTheory]
     [InlineData(Kind.Card)]
     [InlineData(Kind.Sleeve)]
-    [InlineData(Kind.CrateRecord)]
     [InlineData(Kind.TrackRow)]
     [InlineData(Kind.AlbumHeader)]
     [InlineData(Kind.NowPlayingTrack)]
@@ -318,7 +311,6 @@ public sealed class MenusAndDragTests
     [AvaloniaTheory]
     [InlineData(Kind.Card)]
     [InlineData(Kind.Sleeve)]
-    [InlineData(Kind.CrateRecord)]
     [InlineData(Kind.TrackRow)]
     [InlineData(Kind.AlbumHeader)]
     [InlineData(Kind.NowPlayingTrack)]
@@ -509,7 +501,6 @@ public sealed class MenusAndDragTests
     [AvaloniaTheory]
     [InlineData(Kind.Card)]
     [InlineData(Kind.Sleeve)]
-    [InlineData(Kind.CrateRecord)]
     [InlineData(Kind.TrackRow)]
     [InlineData(Kind.AlbumHeader)]
     [InlineData(Kind.NowPlayingTrack)]

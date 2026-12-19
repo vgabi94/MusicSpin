@@ -28,10 +28,6 @@
     <sys:TimeSpan x:Key="ShelfHoverIntent">0:0:0.18</sys:TimeSpan>
     <sys:TimeSpan x:Key="ShelfRecordDuration">0:0:1</sys:TimeSpan>
     <sys:TimeSpan x:Key="ShelfRecordDelay">0:0:0.1</sys:TimeSpan>
-    <!-- A crate record flipping (mockup: .crate .rec, transform .8s), its hover light (.35s), the group label (.3s). -->
-    <sys:TimeSpan x:Key="CrateFlipDuration">0:0:0.8</sys:TimeSpan>
-    <sys:TimeSpan x:Key="CrateHoverDuration">0:0:0.35</sys:TimeSpan>
-    <sys:TimeSpan x:Key="CrateLabelDuration">0:0:0.3</sys:TimeSpan>
     <!--
       Now Playing sliding up into place and back down (mockup: .nowplaying, translate .55s, cubic-bezier(.2,.8,.2,1)).
       The deck's tonearm swinging between its rest and the lead-in (rotate .85s, cubic-bezier(.65,0,.35,1)) and

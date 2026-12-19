@@ -5,7 +5,7 @@ using MusicSpin.App.Services;
 namespace MusicSpin.App.ViewModels;
 
 /// <summary>
-/// An artist's or a genre's Play and Radio (mockup: groupActs), on its group header or its crate's label. ▶ Play
+/// An artist's or a genre's Play and Radio (mockup: groupActs), on its group header. ▶ Play
 /// replaces the queue with everything the group shows, in the order shown (#41). Radio starts the group's station, and
 /// while that station is on air reads "On air" and opens the Radio page (#23).
 /// </summary>

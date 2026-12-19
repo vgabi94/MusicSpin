@@ -258,19 +258,4 @@
         <Setter Property="LetterSpacing" Value="{StaticResource KickerLetterSpacing}" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
     </Style>
-    <!-- Format chips (mockup: .np-tech span): "FLAC", "24/192", "8 tracks". -->
-    <Style Selector="WrapPanel.chips">
-        <Setter Property="ItemSpacing" Value="{StaticResource ChipGap}" />
-        <Setter Property="LineSpacing" Value="{StaticResource ChipGap}" />
-    </Style>
-    <Style Selector="Border.chip">
-        <Setter Property="Padding" Value="{StaticResource ChipPadding}" />
-        <Setter Property="CornerRadius" Value="{StaticResource ChipRadius}" />
-        <Setter Property="Background" Value="{StaticResource ChipBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-        <Setter Property="BorderThickness" Value="{StaticResource ChipBorderThickness}" />
-    </Style>
-    <Style Selector="Border.chip > TextBlock">
-        <Setter Property="FontSize" Value="{StaticResource ChipFontSize}" />
-    </Style>
 </Styles>

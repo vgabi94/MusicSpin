@@ -37,7 +37,6 @@ public enum AlbumsView
 {
     Cards,
     Shelf,
-    Crate,
 }
 
 /// <summary>A group of a sorted list: its name and its items, in list order.</summary>

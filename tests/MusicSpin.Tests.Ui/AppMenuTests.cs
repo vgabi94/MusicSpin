@@ -428,7 +428,7 @@ public sealed class AppMenuTests
 
         Assert.True(app.ViewModel.IsAppMenuOpen);
 
-        // The arrows are the menu's now, not the window's (→ would flip the albums page's crate).
+        // The arrows navigate the open menu, not the window behind it.
         Gui.Press(window, Key.Right, PhysicalKey.ArrowRight);
         Gui.Press(window, Key.Right, PhysicalKey.ArrowRight);
         Assert.True(Top(window, "_View").IsSelected);

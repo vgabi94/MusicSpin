@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input;
 using MusicSpin.App.Theming;
 using MusicSpin.App.ViewModels;
 
@@ -16,7 +15,6 @@ public partial class AlbumsPage : UserControl
     {
         InitializeComponent();
         AlbumGrid.SizeChanged += (_, e) => ReportWidth(e.NewSize.Width);
-        CrateGrid.SizeChanged += (_, e) => ReportCrateColumns(e.NewSize.Width);
         DataContextChanged += (_, _) => OnViewModelChanged();
     }
 
@@ -27,7 +25,6 @@ public partial class AlbumsPage : UserControl
         _viewModel?.Settings.PropertyChanged += OnSettingsChanged;
         ReportCoverPixels(0);
         ReportWidth(AlbumGrid.Bounds.Width);
-        ReportCrateColumns(CrateGrid.Bounds.Width);
     }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -58,19 +55,19 @@ public partial class AlbumsPage : UserControl
     }
 
     /// <summary>
-    /// The most pixels across a cover shows at: a card's art is scaled to the card's width, a crate's front record leans
-    /// out to CrateCoverMost; a shelf's sleeves are smaller than either. Covers are decoded no larger.
+    /// The most pixels across a cover shows at: a card's art is scaled to the card's width, and a shelf's sleeve is
+    /// ShelfSleeveSize wide. Covers are decoded no larger.
     /// </summary>
     private void ReportCoverPixels(double cardWidth)
     {
-        if (_viewModel is { } viewModel && TopLevel.GetTopLevel(this) is { } top && Resource<double>("CrateCoverMost") is { } crate)
+        if (_viewModel is { } viewModel && TopLevel.GetTopLevel(this) is { } top && Resource<double>("ShelfSleeveSize") is { } shelf)
         {
-            viewModel.CoverPixels = (int)Math.Ceiling(Math.Max(cardWidth, crate) * top.RenderScaling);
+            viewModel.CoverPixels = (int)Math.Ceiling(Math.Max(cardWidth, shelf) * top.RenderScaling);
         }
     }
 
     /// <summary>
-    /// Before its items are laid out (and ask for their covers), the crate's size, and the screen's scaling, are known:
+    /// Before its items are laid out (and ask for their covers), the sleeve's size and the screen's scaling are known:
     /// the first covers are decoded for those, and again only for cards wider than that.
     /// </summary>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -101,24 +98,6 @@ public partial class AlbumsPage : UserControl
         if (_viewModel is { } viewModel && width > 0 && Resource<double>("ShelfSleeveSize") is { } size && Resource<Thickness>("ShelfRowPadding") is { } padding)
         {
             viewModel.PerBoard = ShelfGeometry.PerBoard(width - padding.Left - padding.Right, size, viewModel.Settings.ShelfTilt);
-        }
-    }
-
-    /// <summary>Grouped crates: as many cells of at least CrateCellMinWidth as fit (mockup: minmax(250px, 1fr)).</summary>
-    private void ReportCrateColumns(double width)
-    {
-        if (_viewModel is { } viewModel && width > 0 && Resource<double>("CrateCellMinWidth") is { } minWidth && Resource<double>("CrateCellColumnGap") is { } gap)
-        {
-            viewModel.CrateColumns = Math.Max(1, (int)((width + gap) / (minWidth + gap)));
-        }
-    }
-
-    /// <summary>The wheel over a crate flips it; past either end it's left to the page, which scrolls.</summary>
-    private void OnCrateWheel(object? sender, PointerWheelEventArgs e)
-    {
-        if (_viewModel is { } viewModel && sender is Control { DataContext: CrateViewModel crate })
-        {
-            e.Handled = viewModel.WheelCrate(crate, -e.Delta.Y);
         }
     }
 

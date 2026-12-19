@@ -228,14 +228,6 @@ public sealed partial class AlbumItemViewModel(AlbumSummary album, AlbumArt art)
     /// <summary>"Ana Cruz Quintet · 2017 · FLAC 24/96" (mockup: .talbum .sub).</summary>
     public string Details => Join(Album.Artist, Year, Join(Album.Format, Album.Resolution, separator: " "));
 
-    /// <summary>"Jazz · 2023" above the title in the crate's side panel (mockup: .np-kicker).</summary>
-    public string Kicker => Join(Album.Genre?.Trim(), Year);
-
-    /// <summary>The format chips: "FLAC", "24/192", "8 tracks" (mockup: .np-tech).</summary>
-    public IReadOnlyList<string> Chips =>
-        [.. new[] { Album.Format, Album.Resolution }.Where(s => !string.IsNullOrWhiteSpace(s)),
-            string.Create(CultureInfo.CurrentCulture, $"{Album.TrackCount:N0} {(Album.TrackCount == 1 ? "track" : "tracks")}")];
-
     public bool HiRes => Album.HiRes;
 
     /// <summary>"Copper Sun — Delta Ruth": a shelf sleeve's name for screen readers (its title isn't readable sideways).</summary>
@@ -310,23 +302,11 @@ public sealed class ShelfBoardViewModel(IReadOnlyList<AlbumItemViewModel> albums
 }
 
 /// <summary>
-/// Albums: the library's albums, sorted, grouped and filtered by the search box, as Cards, a Shelf or Crates. A card or a
-/// sleeve plays its album; the playing album's opens Now Playing; a card's Play button plays or pauses that album. In a
-/// crate, the wheel, the arrow keys and clicks flip the records; the front record plays, and the side panel shows it.
+/// Albums: the library's albums, sorted, grouped and filtered by the search box, as Cards or a Shelf. A card or a
+/// sleeve plays its album; the playing album's opens Now Playing; a card's Play button plays or pauses that album.
 /// </summary>
 public sealed partial class AlbumsPageViewModel : PageViewModel
 {
-    /// <summary>
-    /// The wheel flips a crate once its turns add up to half a notch (mockup: 50 px of a 100 px notch), at most once per
-    /// <see cref="FlipInterval"/>; what adds up is capped at <see cref="WheelBank"/> notches, so a fast burst flips one
-    /// record at a time instead of racing on (mockup: crateWheel).
-    /// </summary>
-    public const double WheelNotch = 0.5;
-
-    public const double WheelBank = 1.2;
-
-    public static readonly TimeSpan FlipInterval = TimeSpan.FromMilliseconds(180);
-
     private readonly ILibraryService _library;
     private readonly ICoverService _covers;
     private readonly PlayerViewModel _player;
@@ -335,24 +315,18 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
     private readonly LayerViewModel _nowPlaying;
     private readonly TurntableSceneViewModel _scene;
     private readonly MenuViewModel _menu;
-    private readonly PlaylistActions _playlists;
     private readonly Notices _notices;
     private readonly TimeProvider _time;
-    private readonly Dictionary<string, string> _crateFronts = new(StringComparer.Ordinal);
     private List<AlbumItemViewModel> _all = [];
     private IReadOnlyList<GroupActionsViewModel> _groupActions = [];
     private bool _loaded;
     private AlbumItemViewModel? _playing;
-    private string? _activeCrateKey;
-    private CrateViewModel? _wheelCrate;
-    private double _wheelSum;
-    private long? _lastFlip;
 
     /// <summary>The app's clock: a shelf sleeve's hover intent (#147) is timed on it.</summary>
     public TimeProvider Time => _time;
 
     public AlbumsPageViewModel(ILibraryService library, ICoverService covers, PlayerViewModel player, RadioViewModel radio, SpinClock clock,
-        LayerViewModel nowPlaying, TurntableSceneViewModel scene, MenuViewModel menu, PlaylistActions playlists, Notices notices,
+        LayerViewModel nowPlaying, TurntableSceneViewModel scene, MenuViewModel menu, Notices notices,
         SettingsViewModel settings, TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -366,7 +340,6 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         _nowPlaying = nowPlaying;
         _scene = scene;
         _menu = menu;
-        _playlists = playlists;
         _notices = notices;
         _time = time;
         Settings = settings;
@@ -409,22 +382,12 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
     /// <summary>Settings › Shelf: the sleeves' tilt and depth.</summary>
     public SettingsViewModel Settings { get; }
 
-    /// <summary>
-    /// Crate, hidden: it isn't offered in the view switch for now (Gabriel, 2026-11-02), but it still works when chosen
-    /// here, and its tests choose it. Put it back in <see cref="Views"/> to offer it again.
-    /// </summary>
-    internal static readonly Choice<AlbumsView> CrateView = new("Crate", AlbumsView.Crate);
-
-    /// <summary>The view switch: Cards and Shelf (mockup: #viewSeg, without Crate; see <see cref="CrateView"/>).</summary>
+    /// <summary>The view switch: Cards and Shelf (mockup: #viewSeg).</summary>
     public IReadOnlyList<Choice<AlbumsView>> Views { get; } = [new("Cards", AlbumsView.Cards), new("Shelf", AlbumsView.Shelf)];
 
-    /// <summary>The choice that shows <paramref name="view"/>, Crate included.</summary>
-    internal Choice<AlbumsView> ChoiceOf(AlbumsView view) => view == AlbumsView.Crate ? CrateView : Views.Single(v => v.Value == view);
+    /// <summary>The choice that shows <paramref name="view"/>.</summary>
+    internal Choice<AlbumsView> ChoiceOf(AlbumsView view) => Views.Single(v => v.Value == view);
 
-    /// <summary>
-    /// The view shown. The switch leaves nothing selected for a view it doesn't list (<see cref="CrateView"/>) and writes
-    /// back null for it; that is ignored, so the view stays.
-    /// </summary>
     public Choice<AlbumsView> ViewChoice
     {
         get;
@@ -433,7 +396,6 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
             if (value is not null && SetProperty(ref field, value))
             {
                 OnPropertyChanged(nameof(IsShelf));
-                OnPropertyChanged(nameof(IsCrate));
                 OnViewChoiceChanged();
             }
         }
@@ -441,16 +403,11 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
 
     public bool IsShelf => ViewChoice.Value == AlbumsView.Shelf;
 
-    public bool IsCrate => ViewChoice.Value == AlbumsView.Crate;
-
     [ObservableProperty]
     public partial LibrarySort Sort { get; set; } = LibrarySort.Artist;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGrouped))]
     public partial AlbumGrouping Grouping { get; set; } = AlbumGrouping.Genre;
-
-    public bool IsGrouped => Grouping != AlbumGrouping.None;
 
     /// <summary>How many cards fit across (the view reports it from its width); the rows follow it.</summary>
     [ObservableProperty]
@@ -492,26 +449,6 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
     /// </summary>
     [ObservableProperty]
     public partial IReadOnlyList<object> Rows { get; private set; } = [];
-
-    /// <summary>What Crate shows: one crate, or one per group.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SoleCrate), nameof(GroupedCrates))]
-    public partial IReadOnlyList<CrateViewModel> Crates { get; private set; } = [];
-
-    /// <summary>The one crate, when ungrouped: it fills the view.</summary>
-    public CrateViewModel? SoleCrate => IsGrouped || Crates.Count == 0 ? null : Crates[0];
-
-    /// <summary>The crates, when grouped: smaller ones in a grid.</summary>
-    public IReadOnlyList<CrateViewModel> GroupedCrates => IsGrouped ? Crates : [];
-
-    /// <summary>How many grouped crates fit across (the view reports it from its width).</summary>
-    [ObservableProperty]
-    public partial int CrateColumns { get; set; } = 1;
-
-    /// <summary>The crate the arrow keys flip and the side panel shows.</summary>
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(PlayFrontCommand), nameof(QueueFrontCommand))]
-    public partial CrateViewModel? ActiveCrate { get; private set; }
 
     /// <summary>The groups shown (empty when ungrouped).</summary>
     public IReadOnlyList<string> GroupNames { get; private set; } = [];
@@ -570,77 +507,6 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
     {
         ArgumentNullException.ThrowIfNull(album);
         return album.IsPlaying ? _player.TogglePlayCommand.ExecuteAsync(null) : PlayAsync(album);
-    }
-
-    /// <summary>A click on a crate record: the front one plays (as a card does); one behind comes to the front.</summary>
-    [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task OpenRecord(CrateRecordViewModel record)
-    {
-        ArgumentNullException.ThrowIfNull(record);
-        if (record.IsFront)
-        {
-            Activate(record.Crate);
-            return OpenAlbum(record.Album);
-        }
-
-        Show(record.Crate, record.Index);
-        return Task.CompletedTask;
-    }
-
-    private bool HasFront() => ActiveCrate?.Front is not null;
-
-    /// <summary>The side panel's Play/Pause: the active crate's front record.</summary>
-    [RelayCommand(CanExecute = nameof(HasFront))]
-    private Task PlayFront() => ActiveCrate?.Front is { } front ? TogglePlayAlbum(front) : Task.CompletedTask;
-
-    /// <summary>The side panel's ＋ Queue: the queue menu for the front record's album (mockup: data-act="menu").</summary>
-    [RelayCommand(CanExecute = nameof(HasFront))]
-    private Task QueueFront() => ActiveCrate?.Front is { } front ? _notices.GuardAsync(async () =>
-    {
-        var tracks = await _library.AlbumTracksAsync(front.Album.Id).ConfigureAwait(true);
-        _menu.Show(QueueMenu.Entries(tracks, _player, _playlists, _notices));
-    }) : Task.CompletedTask;
-
-    /// <summary>
-    /// The wheel over <paramref name="crate"/>, in notches (positive: on, toward the back). Returns false when the crate
-    /// can't flip that way (past either end), so the page scrolls instead.
-    /// </summary>
-    public bool WheelCrate(CrateViewModel crate, double notches)
-    {
-        ArgumentNullException.ThrowIfNull(crate);
-        if (!crate.CanFlip(Math.Sign(notches)))
-        {
-            return false;
-        }
-
-        if (_wheelCrate != crate)
-        {
-            _wheelCrate = crate;
-            _wheelSum = 0;
-        }
-
-        _wheelSum = Math.Clamp(_wheelSum + notches, -WheelBank, WheelBank);
-        var now = _time.GetTimestamp();
-        if (Math.Abs(_wheelSum) >= WheelNotch && (_lastFlip is not { } last || _time.GetElapsedTime(last, now) > FlipInterval))
-        {
-            Show(crate, crate.FrontIndex + Math.Sign(_wheelSum));
-            _wheelSum = 0;
-            _lastFlip = now;
-        }
-
-        return true;
-    }
-
-    /// <summary>← → ↑ ↓: flips the active crate one record; false when it can't (no crate shown, or at its end).</summary>
-    public bool FlipActiveCrate(int step)
-    {
-        if (!IsCrate || ActiveCrate is not { } crate || !crate.CanFlip(step))
-        {
-            return false;
-        }
-
-        Show(crate, crate.FrontIndex + step);
-        return true;
     }
 
     /// <summary>The album from its first track, its record carried onto the turntable (the scene).</summary>
@@ -706,15 +572,6 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         GroupNames = Grouping == AlbumGrouping.None ? [] : [.. groups.Select(g => g.Key)];
         var actions = groups.ToDictionary(g => g, ActionsFor);
         _groupActions = [.. actions.Values.OfType<GroupActionsViewModel>()];
-        if (IsCrate)
-        {
-            Rows = [];
-            LayOutCrates(groups, actions);
-            return;
-        }
-
-        Crates = [];
-        ActiveCrate = null;
         var rows = new List<object>();
         foreach (var group in groups)
         {
@@ -751,83 +608,6 @@ public sealed partial class AlbumsPageViewModel : PageViewModel
         IReadOnlyList<string> albumIds = [.. group.Items.Select(a => a.Album.Id)];
         return new GroupActionsViewModel(Grouping == AlbumGrouping.Artist ? RadioTagKind.Artist : RadioTagKind.Genre, group.Key,
             () => _library.AlbumsTracksAsync(albumIds), _player, _radio, _notices);
-    }
-
-    /// <summary>
-    /// One crate per group (one in all when ungrouped), each with the record it showed last at the front, or else the
-    /// album playing (mockup: renderCrate). The active crate stays active while it is shown.
-    /// </summary>
-    private void LayOutCrates(IReadOnlyList<Group<AlbumItemViewModel>> groups, Dictionary<Group<AlbumItemViewModel>, GroupActionsViewModel?> actions)
-    {
-        var crates = groups.Where(g => g.Items.Count > 0).Select(g => new CrateViewModel(g.Key,
-            IsGrouped ? g.Key : null, IsGrouped ? CrateViewModel.GroupLabel(g.Items.Count) : CrateLabel(g.Items), g.Items,
-            FrontOf(g.Key, g.Items))
-        {
-            Actions = actions[g],
-        }).ToList();
-        Crates = crates;
-        foreach (var crate in crates)
-        {
-            crate.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(CrateViewModel.FrontIndex) && crate.Front is { } front)
-                {
-                    _crateFronts[crate.Key] = front.Album.Id;
-                }
-            };
-        }
-
-        Activate(crates.FirstOrDefault(c => c.Key == _activeCrateKey)
-                 ?? crates.FirstOrDefault(c => c.Albums.Contains(_playing))
-                 ?? crates.FirstOrDefault());
-    }
-
-    private int FrontOf(string key, IReadOnlyList<AlbumItemViewModel> albums)
-    {
-        var shown = _crateFronts.TryGetValue(key, out var id) ? IndexOf(albums, a => a.Album.Id == id) : -1;
-        return shown >= 0 ? shown : Math.Max(0, IndexOf(albums, a => a == _playing));
-    }
-
-    private static int IndexOf(IReadOnlyList<AlbumItemViewModel> albums, Func<AlbumItemViewModel, bool> match)
-    {
-        for (var i = 0; i < albums.Count; i++)
-        {
-            if (match(albums[i]))
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    /// <summary>"A — Z", or the years when sorted by year (mockup: .crate-box .lbl).</summary>
-    private string CrateLabel(IReadOnlyList<AlbumItemViewModel> albums)
-    {
-        var years = albums.Select(a => a.Album.Year).OfType<int>().ToList();
-        return Sort == LibrarySort.Year && years.Count > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"{years[0]} — {years[^1]}")
-            : "A — Z";
-    }
-
-    private void Show(CrateViewModel crate, int index)
-    {
-        crate.Show(index);
-        Activate(crate);
-    }
-
-    private void Activate(CrateViewModel? crate)
-    {
-        foreach (var other in Crates)
-        {
-            other.IsActive = other == crate;
-        }
-
-        ActiveCrate = crate;
-        if (crate is not null)
-        {
-            _activeCrateKey = crate.Key;
-        }
     }
 
     protected override void MarkPlaying()

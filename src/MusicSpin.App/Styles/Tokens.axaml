@@ -131,8 +131,8 @@
     <SolidColorBrush x:Key="AccentWashBrush" Color="#14E86A3C" />
     <!--
       Radio (#23, #24): the accent at 50%, the edge of what is on air (mockup: .radio-btn.on, .onair); at 75%, an included
-      tag's edge, and at 20% its fill over the panel (.tag.inc); at 45%, the live station's edge and a crate's Radio on
-      air; at 14%, the RADIO pill under the pointer; and the live station's wash, 16% fading out by 70% (.station.live).
+      tag's edge, and at 20% its fill over the panel (.tag.inc); at 45%, the live station's edge; at 14%, the RADIO pill
+      under the pointer; and the live station's wash, 16% fading out by 70% (.station.live).
     -->
     <SolidColorBrush x:Key="AccentRingBrush" Color="#80E86A3C" />
     <SolidColorBrush x:Key="AccentStrongRingBrush" Color="#BFE86A3C" />
@@ -151,20 +151,6 @@
         <GradientStop Color="#AA000000" Offset="0" />
         <GradientStop Color="#00000000" Offset="1" />
     </RadialGradientBrush>
-    <!-- The crate (mockup: .crate-box, linear-gradient(#5a4232, #3b2a1f)); the same in both themes. -->
-    <LinearGradientBrush x:Key="CrateBoxBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#5A4232" Offset="0" />
-        <GradientStop Color="#3B2A1F" Offset="1" />
-    </LinearGradientBrush>
-    <SolidColorBrush x:Key="CrateLabelBrush" Color="#40FFFFFF" />
-    <SolidColorBrush x:Key="CrateGroupLabelBrush" Color="#80FFFFFF" />
-    <SolidColorBrush x:Key="CrateActiveLabelBrush" Color="#FFFFFF" />
-    <!-- A crate record's hover light (mockup: .crate .rec::after, #fff at .07). -->
-    <SolidColorBrush x:Key="CrateRecordHoverBrush" Color="#FFFFFF" />
-    <!-- The records behind darken: black over them (mockup: filter: brightness). -->
-    <SolidColorBrush x:Key="CrateShadeBrush" Color="#000000" />
-    <!-- A format chip (mockup: .np-tech span, background #ffffff14). -->
-    <SolidColorBrush x:Key="ChipBrush" Color="#14FFFFFF" />
 
     <!-- Records and sleeves look the same in both themes. -->
     <SolidColorBrush x:Key="VinylBrush" Color="#111111" />
@@ -194,9 +180,6 @@
     <SolidColorBrush x:Key="ExcludedEdgeBrush" Color="#99E5484D" />
     <SolidColorBrush x:Key="ExcludedMarkBrush" Color="#E5484D" />
     <SolidColorBrush x:Key="ExcludedStrikeBrush" Color="#CCE5484D" />
-    <!-- A grouped crate's Play and Radio on its label (mockup: .crate-box .radio-btn): the icons, and under the pointer. -->
-    <SolidColorBrush x:Key="CrateActBrush" Color="#99FFFFFF" />
-    <SolidColorBrush x:Key="CrateActHoverBrush" Color="#1FFFFFFF" />
     <!-- The close window button while hovered (the platform convention). -->
     <SolidColorBrush x:Key="CloseHoverBrush" Color="#E81123" />
     <SolidColorBrush x:Key="CloseHoverInkBrush" Color="#FFFFFF" />

@@ -80,7 +80,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Audio = new AudioSettingsViewModel(services.AudioDevices, services.Settings, Player, Menu, Notices, PlayerBar.Volume);
         Settings = new SettingsViewModel(services.Settings, services.Appearance, SpinClock, Notices, Library, Audio);
         Scene = new TurntableSceneViewModel(Player, NowPlaying, services.Library, services.Covers, services.Appearance, Settings, services.Time, services.Ui, Notices);
-        AlbumsPage = new AlbumsPageViewModel(services.Library, services.Covers, Player, Radio, SpinClock, NowPlaying, Scene, Menu, Playlists, Notices, Settings,
+        AlbumsPage = new AlbumsPageViewModel(services.Library, services.Covers, Player, Radio, SpinClock, NowPlaying, Scene, Menu, Notices, Settings,
             services.Time);
         TracksPage = new TracksPageViewModel(services.Library, services.Covers, Player, Radio, Menu, Playlists, Favorites, Notices);
         FavoritesPage = new FavoritesPageViewModel(services.Library, services.Covers, Player, Menu, Playlists, Favorites, Notices, () => Sidebar.Navigate(Sidebar.Radio));
@@ -302,25 +302,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [RelayCommand(CanExecute = nameof(CanUseShortcuts), AllowConcurrentExecutions = true)]
     private Task VolumeDown() => PlayerBar.Volume.StepCommand.ExecuteAsync(-VolumeViewModel.KeyStep);
 
-    /// <summary>
-    /// → ↓: flips the Albums page's active crate one record on, unless a text box has focus. (A focused slider, such as
-    /// the position bar, takes the arrows itself first.)
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanUseShortcuts))]
-    private void FlipCrateOn() => FlipCrate(1);
-
-    /// <summary>← ↑: one record back.</summary>
-    [RelayCommand(CanExecute = nameof(CanUseShortcuts))]
-    private void FlipCrateBack() => FlipCrate(-1);
-
-    private void FlipCrate(int step)
-    {
-        if (CurrentPage == AlbumsPage)
-        {
-            AlbumsPage.FlipActiveCrate(step);
-        }
-    }
-
     /// <summary>The play/pause button.</summary>
     [RelayCommand]
     private Task TogglePlay() => Player.TogglePlayCommand.ExecuteAsync(null);
@@ -437,7 +418,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
 
     private void NotifyShortcutsChanged()
     {
-        foreach (var command in new IRelayCommand[] { SpaceCommand, SeekForwardCommand, SeekBackCommand, VolumeUpCommand, VolumeDownCommand, FlipCrateOnCommand, FlipCrateBackCommand })
+        foreach (var command in new IRelayCommand[] { SpaceCommand, SeekForwardCommand, SeekBackCommand, VolumeUpCommand, VolumeDownCommand })
         {
             command.NotifyCanExecuteChanged();
         }

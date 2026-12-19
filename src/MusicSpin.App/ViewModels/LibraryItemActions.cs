@@ -67,7 +67,7 @@ public static class QueueMenu
 
 /// <summary>
 /// What can be done with something the library shows, whatever page it is on: an album (a card, a shelf sleeve), a
-/// crate record, a Tracks page album header, a track row or a Now Playing track. Right-clicking one opens its menu
+/// Tracks page album header, a track row or a Now Playing track. Right-clicking one opens its menu
 /// (<see cref="ShowMenu"/>; mockup: the contextmenu handler); dragging one drops its tracks into the queue drawer, under a
 /// ghost of it (the dragstart handler). A queue row only drags, to move it.
 /// </summary>
@@ -80,7 +80,7 @@ public sealed class LibraryItemActions(
     /// entry whose file is missing isn't.
     /// </summary>
     public static bool IsLibraryItem(object? item)
-        => item is AlbumItemViewModel or CrateRecordViewModel or TrackAlbumHeaderViewModel or TrackItemViewModel { IsAvailable: true } or NowPlayingTrackViewModel;
+        => item is AlbumItemViewModel or TrackAlbumHeaderViewModel or TrackItemViewModel { IsAvailable: true } or NowPlayingTrackViewModel;
 
     /// <summary>
     /// Whether <paramref name="item"/> can be dragged: a library item, a queue row (to move it), or a playlist entry (to
@@ -121,7 +121,6 @@ public sealed class LibraryItemActions(
     public Task PlayAsync(object item) => item switch
     {
         AlbumItemViewModel album => scene.PlayAlbumAsync(album.Album.Id),
-        CrateRecordViewModel record => scene.PlayAlbumAsync(record.Album.Album.Id),
         TrackAlbumHeaderViewModel header when currentPage() is TrackListPageViewModel page => page.PlayAlbumCommand.ExecuteAsync(header),
         TrackAlbumHeaderViewModel header => notices.GuardAsync(() => player.PlayTracksAsync(header.Tracks)),
         TrackItemViewModel track when currentPage() is TrackListPageViewModel page => page.PlayTrackCommand.ExecuteAsync(track),
@@ -134,7 +133,6 @@ public sealed class LibraryItemActions(
     public async Task<IReadOnlyList<TrackSummary>> TracksAsync(object item) => item switch
     {
         AlbumItemViewModel album => await library.AlbumTracksAsync(album.Album.Id).ConfigureAwait(true),
-        CrateRecordViewModel record => await library.AlbumTracksAsync(record.Album.Album.Id).ConfigureAwait(true),
         TrackAlbumHeaderViewModel header => header.Tracks,
         TrackItemViewModel track => [track.Track],
         NowPlayingTrackViewModel track => [track.Track],
@@ -145,7 +143,6 @@ public sealed class LibraryItemActions(
     public DragGhostViewModel? Ghost(object? item) => item switch
     {
         AlbumItemViewModel album => AlbumGhost(album),
-        CrateRecordViewModel record => AlbumGhost(record.Album),
         TrackAlbumHeaderViewModel header => AlbumGhost(header.Album, header.Tracks.Count),
         TrackItemViewModel track => new DragGhostViewModel(DragGhostViewModel.Copy(track.Art.Loaded), track.Album, track.AlbumArtist, track.Title, track.Artist),
         NowPlayingTrackViewModel track => new DragGhostViewModel(DragGhostViewModel.Copy(nowPlaying.Cover), track.Track.Album,

@@ -187,7 +187,7 @@ A picture that isn't a JPEG, PNG, WebP, GIF or BMP image, or that can't be decod
 | Size | Pixels | Used for |
 |---|---|---|
 | small | 128 | track and queue rows, the player bar |
-| medium | 720 | album cards, shelf sleeves, crate records |
+| medium | 720 | album cards, shelf sleeves |
 | large | 2048 | Now Playing |
 
 Images are never enlarged. Opaque images are stored as JPEG and images with transparency as PNG.
