@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using MusicSpin.App.Controls;
 using MusicSpin.App.Services;
 using MusicSpin.App.Theming;
@@ -51,9 +53,15 @@ public sealed class NowPlayingInfoTests
     private const int WordAlbum = 12;
     private const int SymphonyAlbum = 13;
 
-    // 14: four tracks adding up to more than an hour; 15: tracks whose length is unknown (0).
+    // 14: four tracks adding up to more than an hour; 15: tracks whose length is unknown (0); 16: enough tracks to scroll;
+    // 17: long album title with short tracks; 18: long album title with a medium track wider than MinWidth;
+    // 19: long album title with many short tracks (scrolls).
     private const int LongAlbum = 14;
     private const int UntimedAlbum = 15;
+    private const int ManyTracksAlbum = 16;
+    private const int LongTitleShortTracksAlbum = 17;
+    private const int LongTitleMediumTracksAlbum = 18;
+    private const int LongTitleScrollingShortTracksAlbum = 19;
 
     private static async Task<AppHarness> OpenAsync(double width, double height)
     {
@@ -63,6 +71,10 @@ public sealed class NowPlayingInfoTests
         Add(library, SymphonyAlbum, "K. 201", Soloists, SymphonyTracks);
         Add(library, LongAlbum, "Requiem", "Mackerras", ["Introitus", "Kyrie", "Sequentia", "Offertorium"], [900, 1000, 1100, 723]);
         Add(library, UntimedAlbum, "Untimed", "Nobody Knows", ["One", "Two"], [0, 0]);
+        Add(library, ManyTracksAlbum, "Anthology", "Various", [.. Enumerable.Range(1, 25).Select(i => $"Track {i}")]);
+        Add(library, LongTitleShortTracksAlbum, Mozart, "Scottish Chamber Orchestra", ["One", "Two", "Three"]);
+        Add(library, LongTitleMediumTracksAlbum, Mozart, "Scottish Chamber Orchestra", ["Symphony No. 29 in A major, K201 - I. Allegro", "II. Andante"]);
+        Add(library, LongTitleScrollingShortTracksAlbum, Mozart, "Scottish Chamber Orchestra", [.. Enumerable.Range(1, 25).Select(i => $"Track {i}")]);
         var (a, b) = (SKColor.FromHsv(40, 55, 70), SKColor.FromHsv(200, 55, 50));
         var cover = TestImages.Bitmap(TestImages.Png(64, 64, (x, y) => x + y < 64 ? a : b));
         var covers = new StubCovers(_ => cover);
@@ -70,7 +82,7 @@ public sealed class NowPlayingInfoTests
         {
             Scripted = true, Library = library, Covers = covers, Theme = AppTheme.Dark, Width = width, Height = height,
         });
-        await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 15, "the albums");
+        await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 19, "the albums");
         return app;
     }
 
@@ -426,6 +438,100 @@ public sealed class NowPlayingInfoTests
 
         Assert.Equal(InWindow(app, Find<TextBlock>(app, "AlbumTitle")).Left, InWindow(app, kicker).Left, 1.0);
         Assert.Equal(At1440, InWindow(app, Find<StackPanel>(app, "AlbumInfo")).Width, 1.0);
+        AssertBesideTheDeck(app);
+    }
+
+    [AvaloniaFact]
+    public async Task A_scrolling_track_list_keeps_durations_and_rows_clear_of_the_scroll_bar()
+    {
+        await using var app = await OpenAsync(1440, 880);
+        await PlayAsync(app, ManyTracksAlbum, "Track 1", 25);
+
+        var scroller = Find<ScrollViewer>(app, "TrackScroller");
+        var bar = scroller.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Vertical);
+        var firstRow = Gui.All<Button>(Find<ItemsControl>(app, "Tracks")).First(b => b.Classes.Contains("npTrack"));
+        var duration = Gui.All<TextBlock>(firstRow).Single(t => t.Classes.Contains("duration"));
+
+        Assert.True(bar.IsVisible);
+        Assert.Equal(18, scroller.Padding.Right, 0.5);
+        var (barRect, rowRect, durationRect) = (InWindow(app, bar), InWindow(app, firstRow), InWindow(app, duration));
+        Assert.True(barRect.Left - rowRect.Right >= 5.5, $"row ({rowRect.Right}) too close to scroll bar ({barRect.Left})");
+        Assert.True(barRect.Left - durationRect.Right >= 15.5, $"duration ({durationRect.Right}) too close to scroll bar ({barRect.Left})");
+        AssertBesideTheDeck(app);
+    }
+
+    [AvaloniaFact]
+    [Trait("Category", "Unhappy")]
+    public async Task A_short_track_list_after_a_scrolling_one_drops_the_scroll_bar_padding()
+    {
+        await using var app = await OpenAsync(1440, 880);
+        await PlayAsync(app, ManyTracksAlbum, "Track 1", 25);
+        var scroller = Find<ScrollViewer>(app, "TrackScroller");
+        Assert.Equal(18, scroller.Padding.Right, 0.5);
+
+        var night = SampleLibrary.Albums[5];
+        await PlayAsync(app, 6, night.Tracks[0], night.Tracks.Length);
+
+        var bar = scroller.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Vertical);
+        Assert.False(bar.IsVisible);
+        Assert.Equal(0, scroller.Padding.Right, 0.5);
+        AssertBesideTheDeck(app);
+    }
+
+    [AvaloniaFact]
+    public async Task A_long_album_title_does_not_stretch_a_short_track_list_to_the_right_edge()
+    {
+        await using var app = await OpenAsync(1440, 880);
+        await PlayAsync(app, LongTitleShortTracksAlbum, "One", 3);
+
+        var info = InWindow(app, Find<StackPanel>(app, "AlbumInfo"));
+        var scroller = InWindow(app, Find<ScrollViewer>(app, "TrackScroller"));
+        var firstRow = InWindow(app, Gui.All<Button>(Find<ItemsControl>(app, "Tracks")).First(b => b.Classes.Contains("npTrack")));
+
+        Assert.Equal(At1440, info.Width, 1.0); // the album title still gets the full room beside the deck
+        Assert.Equal(info.Left, scroller.Left, 1.0);
+        Assert.Equal(MinWidth, scroller.Width, 1.0); // short tracks stay compact with durations close
+        Assert.Equal(MinWidth, firstRow.Width, 1.0);
+        AssertBesideTheDeck(app);
+    }
+
+    [AvaloniaFact]
+    public async Task A_long_album_title_lets_medium_tracks_size_to_their_longest_title_without_docking_right()
+    {
+        await using var app = await OpenAsync(1440, 880);
+        await PlayAsync(app, LongTitleMediumTracksAlbum, "Symphony No. 29 in A major, K201 - I. Allegro", 2);
+
+        var info = InWindow(app, Find<StackPanel>(app, "AlbumInfo"));
+        var scroller = InWindow(app, Find<ScrollViewer>(app, "TrackScroller"));
+        var longest = TrackTitles(app)[0];
+
+        Assert.Equal(At1440, info.Width, 1.0);
+        Assert.Equal(info.Left, scroller.Left, 1.0);
+        Assert.True(scroller.Width > MinWidth + 20 && scroller.Width < info.Width - 50,
+            $"track list ({scroller.Width}) should sit between MinWidth ({MinWidth}) and AlbumInfo ({info.Width})");
+        Assert.False(longest.IsCut);
+        Assert.Equal(longest.TextLayout.WidthIncludingTrailingWhitespace, longest.Bounds.Width, 1.0);
+        AssertBesideTheDeck(app);
+    }
+
+    [AvaloniaFact]
+    public async Task A_long_album_title_with_many_short_tracks_keeps_the_scroll_bar_beside_the_compact_track_list()
+    {
+        await using var app = await OpenAsync(1440, 880);
+        await PlayAsync(app, LongTitleScrollingShortTracksAlbum, "Track 1", 25);
+
+        var info = InWindow(app, Find<StackPanel>(app, "AlbumInfo"));
+        var scrollerControl = Find<ScrollViewer>(app, "TrackScroller");
+        var scroller = InWindow(app, scrollerControl);
+        var bar = scrollerControl.GetVisualDescendants().OfType<ScrollBar>().Single(b => b.Orientation == Orientation.Vertical);
+        var firstRow = Gui.All<Button>(Find<ItemsControl>(app, "Tracks")).First(b => b.Classes.Contains("npTrack"));
+        var duration = Gui.All<TextBlock>(firstRow).Single(t => t.Classes.Contains("duration"));
+
+        Assert.Equal(At1440, info.Width, 1.0);
+        Assert.Equal(MinWidth, scroller.Width, 1.0);
+        Assert.True(bar.IsVisible);
+        Assert.Equal(18, scrollerControl.Padding.Right, 0.5);
+        Assert.True(InWindow(app, bar).Left - InWindow(app, duration).Right >= 15.5);
         AssertBesideTheDeck(app);
     }
 }

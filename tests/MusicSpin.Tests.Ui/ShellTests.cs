@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -308,6 +309,38 @@ public sealed class ShellTests
         Assert.Null(vm.AlbumsPage.EmptyText);
         Assert.False(Gui.Find<TextBlock>(window, "EmptyText").IsEffectivelyVisible);
         Assert.False(clear.IsVisible);
+        Assert.True(search.IsFocused);
+    }
+
+    [AvaloniaFact]
+    public async Task The_search_bar_shows_an_IBeam_cursor_keeps_hand_on_clear_and_focuses_on_bar_click()
+    {
+        await using var app = await AppHarness.OpenAsync();
+        var window = app.Window;
+        var searchBar = Gui.Find<Border>(window, "SearchBar");
+        var search = Gui.Find<TextBox>(window, "SearchBox");
+        var clear = Gui.Find<Button>(window, "ClearSearch");
+        var ibeam = new Cursor(StandardCursorType.Ibeam).ToString();
+        var hand = new Cursor(StandardCursorType.Hand).ToString();
+
+        Assert.Equal(ibeam, searchBar.Cursor?.ToString());
+        Assert.Equal(ibeam, search.Cursor?.ToString());
+
+        app.ViewModel.SearchText = "a";
+        Gui.Settle();
+        Assert.Equal(hand, clear.Cursor?.ToString());
+
+        window.FocusManager!.Focus(null);
+        Gui.Settle();
+        Assert.False(search.IsFocused);
+
+        // Clicking the bar's left padding / icon area focuses the search box.
+        var barBounds = Gui.BoundsIn(window, searchBar);
+        var edge = new Point(barBounds.Left + 4, barBounds.Center.Y);
+        window.MouseDown(edge, MouseButton.Left);
+        window.MouseUp(edge, MouseButton.Left);
+        Gui.Settle();
+
         Assert.True(search.IsFocused);
     }
 

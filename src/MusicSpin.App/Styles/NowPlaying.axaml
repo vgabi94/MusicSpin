@@ -322,6 +322,17 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
+    <!-- The track list follows its own track titles (from NowPlayingInfoMinWidth up to the room), not a wider album title. -->
+    <Style Selector="ScrollViewer.npTracks">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="MinWidth" Value="{StaticResource NowPlayingInfoMinWidth}" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <!-- While the track list scrolls, keep its rows and durations clear of the overlay scroll bar. -->
+    <Style Selector="ScrollViewer.npTracks.scrollable">
+        <Setter Property="Padding" Value="{StaticResource NowPlayingTrackScrollPadding}" />
+    </Style>
+
     <!-- A track (mockup: .tracklist li): number, title, duration; the current one in the album's colour. -->
     <Style Selector="Button.npTrack">
         <Setter Property="HorizontalAlignment" Value="Stretch" />

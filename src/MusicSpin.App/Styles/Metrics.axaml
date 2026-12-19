@@ -695,6 +695,8 @@
     <sys:Int32 x:Key="NowPlayingArtistMaxLines">2</sys:Int32>
     <!-- The track list is at most 44% of the window high (mockup: max-height: 44vh). -->
     <sys:Double x:Key="NowPlayingTrackListShare">0.44</sys:Double>
+    <!-- Room on the right while the track list scrolls, so the 12 px overlay scroll bar stays clear of rows and durations. -->
+    <Thickness x:Key="NowPlayingTrackScrollPadding">0,0,18,0</Thickness>
     <Thickness x:Key="NowPlayingTrackPadding">10,8</Thickness>
     <CornerRadius x:Key="NowPlayingTrackRadius">7</CornerRadius>
     <sys:Double x:Key="NowPlayingTrackFontSize">14</sys:Double>

@@ -14,6 +14,7 @@ public partial class NowPlayingView : UserControl
 {
     private IDisposable? _windowSize;
     private IDisposable? _coverPixels;
+    private IDisposable? _scrollMax;
 
     public NowPlayingView()
     {
@@ -40,6 +41,8 @@ public partial class NowPlayingView : UserControl
         }
 
         _coverPixels = Deck.GetObservable(DeckHost.CoverPixelsProperty).Subscribe(new AnonymousObserver<int>(ReportCoverPixels));
+        _scrollMax = TrackScroller.GetObservable(ScrollViewer.ScrollBarMaximumProperty)
+            .Subscribe(new AnonymousObserver<Vector>(max => TrackScroller.Classes.Set("scrollable", max.Y > 0.5)));
         ReportBackdropSettings();
     }
 
@@ -50,6 +53,8 @@ public partial class NowPlayingView : UserControl
         _windowSize = null;
         _coverPixels?.Dispose();
         _coverPixels = null;
+        _scrollMax?.Dispose();
+        _scrollMax = null;
     }
 
     private void ReportCoverPixels(int pixels)
