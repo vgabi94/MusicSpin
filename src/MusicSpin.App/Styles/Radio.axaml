@@ -27,7 +27,7 @@
         <Setter Property="BorderThickness" Value="{StaticResource Hairline}" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
         <Setter Property="FontSize" Value="{StaticResource GroupActFontSize}" />
-        <Setter Property="FontWeight" Value="{StaticResource MediumFontWeight}" />
+        <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
         <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
     </Style>
     <Style Selector="Button.groupAct:pointerover">

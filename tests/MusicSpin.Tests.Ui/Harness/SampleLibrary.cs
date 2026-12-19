@@ -59,14 +59,11 @@ internal static class SampleLibrary
         return library;
     }
 
-    /// <summary>
-    /// Covers in two colours per album (a diagonal split), except for albums 2, 5 and 10, which show their placeholder;
-    /// with <paramref name="accents"/>, each cover's first colour is its album's colour.
-    /// </summary>
-    public static StubCovers Covers(bool accents = false)
+    private static readonly (string Id, byte[] Png, Rgb Accent)[] CachedCovers = BuildCovers();
+
+    private static (string Id, byte[] Png, Rgb Accent)[] BuildCovers()
     {
-        var bitmaps = new Dictionary<string, Bitmap>(StringComparer.Ordinal);
-        var colours = new Dictionary<string, Rgb>(StringComparer.Ordinal);
+        var list = new List<(string, byte[], Rgb)>();
         for (var i = 1; i <= Albums.Length; i++)
         {
             if (i is 2 or 5 or 10)
@@ -75,8 +72,24 @@ internal static class SampleLibrary
             }
 
             var (a, b) = (Hue(i * 37), Hue((i * 37) + 150));
-            bitmaps[AlbumId(i)] = TestImages.Bitmap(TestImages.Png(64, 64, (x, y) => x + y < 64 ? a : b));
-            colours[AlbumId(i)] = new Rgb(a.Red, a.Green, a.Blue);
+            list.Add((AlbumId(i), TestImages.Png(64, 64, (x, y) => x + y < 64 ? a : b), new Rgb(a.Red, a.Green, a.Blue)));
+        }
+
+        return [.. list];
+    }
+
+    /// <summary>
+    /// Covers in two colours per album (a diagonal split), except for albums 2, 5 and 10, which show their placeholder;
+    /// with <paramref name="accents"/>, each cover's first colour is its album's colour.
+    /// </summary>
+    public static StubCovers Covers(bool accents = false)
+    {
+        var bitmaps = new Dictionary<string, Bitmap>(CachedCovers.Length, StringComparer.Ordinal);
+        var colours = new Dictionary<string, Rgb>(CachedCovers.Length, StringComparer.Ordinal);
+        foreach (var (id, png, accent) in CachedCovers)
+        {
+            bitmaps[id] = TestImages.Bitmap(png);
+            colours[id] = accent;
         }
 
         Rgb? Accent(string id) => colours.TryGetValue(id, out var c) ? c : null;

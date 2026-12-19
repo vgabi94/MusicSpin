@@ -94,6 +94,32 @@ public sealed class SettingsTests
     private static IInputElement? Focused(AppHarness app) => app.Window.FocusManager!.GetFocusedElement();
 
     [AvaloniaFact]
+    public async Task Settings_stays_at_the_foot_of_the_sidebar_when_playlists_overflow()
+    {
+        var library = new StubLibrary();
+        library.Playlists.AddRange(Enumerable.Range(1, 50).Select(i => new PlaylistSummaryItem($"pl{i}", $"List {i}", 1)));
+        await using var app = await AppHarness.OpenAsync(new AppOptions
+        {
+            Scripted = true, Library = library, Covers = new StubCovers(), Width = 1280, Height = 720,
+        });
+        await Gui.UntilAsync(() => app.ViewModel.Sidebar.Playlists.Count == 50, "the playlists");
+        Gui.Settle();
+
+        var sidebar = Find<SidebarView>(app, "SidebarView");
+        var scroll = Gui.All<ScrollViewer>(sidebar).Single();
+        var button = Gui.Find<Button>(sidebar, "SettingsButton");
+        var bounds = Gui.BoundsIn(app.Window, button);
+        Assert.True(bounds.Y >= Gui.BoundsIn(app.Window, scroll).Bottom);
+        Assert.True(bounds.Bottom <= Gui.BoundsIn(app.Window, sidebar).Bottom);
+
+        scroll.ScrollToEnd();
+        Gui.Settle();
+        Assert.True(scroll.Offset.Y > 0);
+        Assert.Equal(bounds, Gui.BoundsIn(app.Window, button));
+        OpenSettings(app);
+    }
+
+    [AvaloniaFact]
     public async Task The_cog_opens_Settings_and_shows_as_pressed_while_it_is_open()
     {
         await using var app = await OpenAsync();

@@ -1,15 +1,17 @@
 using System.Text;
 using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 
 namespace MusicSpin.Tests.Ui;
 
 /// <summary>
-/// The app draws its text in the bundled Inter on every OS. A character Inter lacks falls back to a system font, and
-/// Linux CI has none for some of them (the mockup's "＋" drew as a box there), so a symbol Inter can't draw is an icon
-/// (Icons/IconsResource.axaml), or allowed below when the usual fallback fonts of all three OSes have it. This checks
-/// every non-ASCII character in the views' text and the app's strings.
+/// The app draws its text in the bundled IBM Plex Sans on every OS. A character it lacks falls back to bundled Inter
+/// and then a system font, and Linux CI has none for some of them (the mockup's "＋" drew as a box there), so a symbol
+/// IBM Plex Sans can't draw is an icon (Icons/IconsResource.axaml), or allowed below when the usual fallback fonts of
+/// all three OSes have it. This checks every non-ASCII character in the views' text and the app's strings.
 /// </summary>
 public sealed class FontCoverageTests
 {
@@ -19,32 +21,43 @@ public sealed class FontCoverageTests
         "Text", "Content", "Watermark", "PlaceholderText", "Tip", "Header", "Title",
     };
 
-    /// <summary>Characters Inter lacks that the app shows anyway, each with its reason.</summary>
+    /// <summary>Characters IBM Plex Sans lacks that the app shows anyway, each with its reason.</summary>
     private static readonly Dictionary<Rune, string> Allowed = new()
     {
         [new Rune('♪')] = "Now Playing's current track; Segoe UI Symbol, Apple's fonts and DejaVu Sans all have it.",
-        [new Rune('⅔')] = "Settings' 16⅔ rpm; Segoe UI, Apple's fonts and DejaVu Sans all have it.",
     };
 
     [AvaloniaFact]
-    public void Inter_draws_every_character_the_app_shows()
+    public void The_shell_uses_bundled_IBM_Plex_Sans_on_every_OS()
     {
-        var missing = AppCharacters()
-            .Where(c => !InterHas(c.Rune) && !Allowed.ContainsKey(c.Rune))
-            .Select(c => $"U+{c.Rune.Value:X4} '{c.Rune}' in {c.Where}")
-            .ToList();
-
-        Assert.True(missing.Count == 0, $"Inter has no glyph for these; use an icon instead:\n{string.Join("\n", missing)}");
+        var family = Assert.IsType<FontFamily>(Application.Current!.FindResource("AppFontFamily"));
+        var fonts = FontManager.Current;
+        foreach (var weight in new[] { FontWeight.Regular, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold })
+        {
+            Assert.True(fonts.TryGetGlyphTypeface(new Typeface(family, FontStyle.Normal, weight), out var face), $"No face for {weight}");
+            Assert.StartsWith("IBM Plex Sans", face.FamilyName, StringComparison.Ordinal);
+        }
     }
 
     [AvaloniaFact]
-    public void The_guard_finds_the_apps_text_and_catches_a_character_Inter_lacks()
+    public void Bundled_font_draws_every_character_the_app_shows()
     {
-        Assert.False(InterHas(new Rune('＋')));
-        Assert.True(InterHas(new Rune('·')));
-        Assert.True(InterHas(new Rune('…')));
+        var missing = AppCharacters()
+            .Where(c => !AppFontHas(c.Rune) && !Allowed.ContainsKey(c.Rune))
+            .Select(c => $"U+{c.Rune.Value:X4} '{c.Rune}' in {c.Where}")
+            .ToList();
+
+        Assert.True(missing.Count == 0, $"IBM Plex Sans has no glyph for these; use an icon instead:\n{string.Join("\n", missing)}");
+    }
+
+    [AvaloniaFact]
+    public void The_guard_finds_the_apps_text_and_catches_a_character_the_bundled_font_lacks()
+    {
+        Assert.False(AppFontHas(new Rune('＋')));
+        Assert.True(AppFontHas(new Rune('·')));
+        Assert.True(AppFontHas(new Rune('…')));
         Assert.Contains(AppCharacters(), c => c.Rune == new Rune('·'));
-        Assert.All(Allowed.Keys, r => Assert.False(InterHas(r), $"{r} is in Inter now; drop it from Allowed."));
+        Assert.All(Allowed.Keys, r => Assert.False(AppFontHas(r), $"{r} is in IBM Plex Sans now; drop it from Allowed."));
         Assert.Equal(["＋", "♪", "✕", "’", "…", "→", "¶"], [.. Literals(CodeSample).SelectMany(NonAscii).Select(r => r.ToString())]);
         Assert.Equal(["＋"], [.. ViewTexts(XDocument.Parse(ViewSample)).SelectMany(NonAscii).Select(r => r.ToString())]);
     }
@@ -73,9 +86,9 @@ public sealed class FontCoverageTests
         </StackPanel>
         """;
 
-    private static bool InterHas(Rune rune)
-        => FontManager.Current.TryGetGlyphTypeface(new Typeface("fonts:Inter#Inter"), out var inter)
-           && inter.CharacterToGlyphMap.ContainsGlyph(rune.Value);
+    private static bool AppFontHas(Rune rune)
+        => FontManager.Current.TryGetGlyphTypeface(new Typeface("avares://MusicSpin/Assets/Fonts#IBM Plex Sans"), out var face)
+           && face.CharacterToGlyphMap.ContainsGlyph(rune.Value);
 
     /// <summary>The non-ASCII characters in the views' text and in the string and char literals of the app's C#.</summary>
     private static List<(Rune Rune, string Where)> AppCharacters()

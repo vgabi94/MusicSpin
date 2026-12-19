@@ -555,9 +555,9 @@ public sealed class AudioSettingsTests
         Assert.True(inUse.TextLayout.TextLines.Count >= 3, "the status line and the notice, wrapped over at least two lines");
     }
 
-    // ---- the player bar's Exclusive pill (#191) -------------------------------------------------------------------
+    // ---- the player bar's Exclusive switch (#191) -------------------------------------------------------------------
 
-    private static Button Pill(AppHarness app) => Gui.Find<Button>(app.Window, "ExclusiveButton");
+    private static Button ExclusiveButton(AppHarness app) => Gui.Find<Button>(app.Window, "ExclusiveButton");
 
     private const string Refused = "Exclusive mode unavailable: the device does not accept 44.1 kHz, 2 ch in exclusive mode "
         + "(tried s24in32, s32, s24). Playing in shared mode through the Windows mixer.";
@@ -571,77 +571,84 @@ public sealed class AudioSettingsTests
     }
 
     [AvaloniaFact]
-    public async Task The_player_bar_pill_saves_exclusive_mode_and_restarts_the_player_then_turns_it_off_again()
+    public async Task The_player_bar_switch_saves_exclusive_mode_and_restarts_the_player_then_turns_it_off_again()
     {
         await using var app = await OpenAsync(settings: new AppSettings { OutputDevice = "USB DAC" });
         await PlayingAsync(app);
-        var pill = Pill(app);
-        Assert.DoesNotContain("on", pill.Classes);
-        Assert.Equal(AudioSettingsViewModel.ExclusiveOffTip, ToolTip.GetTip(pill));
-        Assert.Equal(AudioSettingsViewModel.ExclusiveOffTip, AutomationProperties.GetName(pill));
+        var button = ExclusiveButton(app);
+        var thumb = Gui.Find<Avalonia.Controls.Shapes.Ellipse>(app.Window, "ExclusiveThumb");
+        var off = Gui.BoundsIn(app.Window, thumb);
+        Assert.True(thumb.IsEffectivelyVisible);
+        Assert.DoesNotContain("on", button.Classes);
+        Assert.Equal(AudioSettingsViewModel.ExclusiveOffTip, ToolTip.GetTip(button));
+        Assert.Equal(AudioSettingsViewModel.ExclusiveOffTip, AutomationProperties.GetName(button));
 
-        Gui.Click(app.Window, pill);
+        Gui.Click(app.Window, button);
         await RestartedAsync(app, 2);
 
         Assert.True(new SettingsStore(app.Data).Load().ExclusiveMode);
         Assert.Equal(new PlayerOutput("USB DAC", true), app.Scripted!.StartOutputs.Last());
         await Gui.UntilAsync(() => app.Scripted.Count("resume") == 1, "the music resumed");
-        Assert.Contains("on", pill.Classes);
-        Assert.DoesNotContain("refused", pill.Classes);
-        Assert.Equal(AudioSettingsViewModel.ExclusiveOnTip, ToolTip.GetTip(pill));
-        Assert.Equal(AudioSettingsViewModel.ExclusiveOnTip, AutomationProperties.GetName(pill));
+        Assert.Contains("on", button.Classes);
+        Gui.Settle();
+        Assert.True(Gui.BoundsIn(app.Window, thumb).X > off.X);
+        Assert.DoesNotContain("refused", button.Classes);
+        Assert.Equal(AudioSettingsViewModel.ExclusiveOnTip, ToolTip.GetTip(button));
+        Assert.Equal(AudioSettingsViewModel.ExclusiveOnTip, AutomationProperties.GetName(button));
 
-        Gui.Click(app.Window, pill);
+        Gui.Click(app.Window, button);
         await RestartedAsync(app, 3);
 
         Assert.False(new SettingsStore(app.Data).Load().ExclusiveMode);
         Assert.Equal(new PlayerOutput("USB DAC", false), app.Scripted.StartOutputs.Last());
-        Assert.DoesNotContain("on", pill.Classes);
+        Assert.DoesNotContain("on", button.Classes);
+        Gui.Settle();
+        Assert.Equal(off, Gui.BoundsIn(app.Window, thumb));
     }
 
     [AvaloniaFact]
-    public async Task The_pill_and_the_Settings_switch_are_the_same_setting_both_ways()
+    public async Task The_player_and_Settings_switches_are_the_same_setting_both_ways()
     {
         await using var app = await OpenAsync();
         await OpenSettingsAsync(app);
 
-        FlipExclusive(app); // Settings › Audio on: the pill follows
+        FlipExclusive(app); // Settings › Audio on: the button follows
         await RestartedAsync(app, 2);
-        Assert.Contains("on", Pill(app).Classes);
+        Assert.Contains("on", ExclusiveButton(app).Classes);
 
         app.ViewModel.Settings.Close();
         Gui.FinishAnimations();
-        Gui.Click(app.Window, Pill(app)); // the pill off: the switch follows
+        Gui.Click(app.Window, ExclusiveButton(app)); // the button off: the switch follows
         await RestartedAsync(app, 3);
         await OpenSettingsAsync(app);
 
         Assert.False(Gui.Find<ToggleButton>(app.Window, "ExclusiveMode").IsChecked);
-        Assert.DoesNotContain("on", Pill(app).Classes);
+        Assert.DoesNotContain("on", ExclusiveButton(app).Classes);
         Assert.False(new SettingsStore(app.Data).Load().ExclusiveMode);
         Assert.Equal(3, app.Scripted!.AppStarts); // one restart each, no echo between the two
     }
 
     [AvaloniaFact]
-    public async Task While_the_player_restarts_the_pill_waits_and_does_not_say_exclusive_was_refused()
+    public async Task While_the_player_restarts_the_player_switch_waits_and_does_not_say_exclusive_was_refused()
     {
         await using var app = await OpenAsync();
         await OpenSettingsAsync(app);
         var gate = app.Scripted!.ConnectGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pill = Pill(app);
+        var button = ExclusiveButton(app);
         app.ViewModel.Settings.Close();
         Gui.FinishAnimations();
 
-        Gui.Click(app.Window, pill);
+        Gui.Click(app.Window, button);
         try
         {
             await Gui.UntilAsync(() => app.Scripted.ConnectsWaiting == 1, "the restart connecting");
 
             // Asked for exclusive; the old player's output (shared) says nothing about the new one yet.
             Assert.False(app.ViewModel.Player.Output!.Exclusive);
-            Assert.False(pill.IsEffectivelyEnabled);
-            Assert.Contains("on", pill.Classes);
-            Assert.DoesNotContain("refused", pill.Classes);
-            Assert.True(ToolTip.GetShowOnDisabled(pill)); // its tooltip still says what it is
+            Assert.False(button.IsEffectivelyEnabled);
+            Assert.Contains("on", button.Classes);
+            Assert.DoesNotContain("refused", button.Classes);
+            Assert.True(ToolTip.GetShowOnDisabled(button)); // its tooltip still says what it is
             Assert.False(Audio(app).ToggleExclusiveCommand.CanExecute(null));
             Assert.False(Gui.Find<ToggleButton>(app.Window, "ExclusiveMode").IsEnabled);
         }
@@ -651,40 +658,43 @@ public sealed class AudioSettingsTests
         }
 
         await RestartedAsync(app, 2);
-        Assert.True(pill.IsEffectivelyEnabled);
-        Assert.DoesNotContain("refused", pill.Classes);
+        Assert.True(button.IsEffectivelyEnabled);
+        Assert.DoesNotContain("refused", button.Classes);
         Assert.Equal(new PlayerOutput(null, true), app.Scripted.StartOutputs.Last());
     }
 
     [AvaloniaFact]
     [Trait("Category", "Unhappy")]
-    public async Task Exclusive_asked_for_but_played_shared_shows_on_the_pill_with_the_players_reason()
+    public async Task Exclusive_asked_for_but_played_shared_shows_on_the_player_switch_with_the_players_reason()
     {
         await using var app = await OpenAsync(settings: new AppSettings { OutputDevice = "USB DAC", ExclusiveMode = true });
         await Gui.UntilAsync(() => app.ViewModel.Player.Output is { Exclusive: true }, "the exclusive output");
-        var pill = Pill(app);
-        Assert.DoesNotContain("refused", pill.Classes);
+        var button = ExclusiveButton(app);
+        Assert.DoesNotContain("refused", button.Classes);
 
         await OutputAsync(app, new OutputInfo("scripted", "USB DAC", false, Notice: Refused)); // a 16-bit-only device
 
-        Assert.Contains("refused", pill.Classes);
-        Assert.Contains("on", pill.Classes); // still the setting: a click turns it off
+        Assert.Contains("refused", button.Classes);
+        Assert.Contains("on", button.Classes); // still the setting: a click turns it off
         var expected = $"{AudioSettingsViewModel.ExclusiveRefusedTip}\n{Refused}\nClick for shared mode.";
-        Assert.Equal(expected, ToolTip.GetTip(pill));
-        Assert.Equal(expected, AutomationProperties.GetName(pill));
-        var warning = Gui.All<TextBlock>(pill).Single(t => t.Classes.Contains("warning"));
+        Assert.Equal(expected, ToolTip.GetTip(button));
+        Assert.Equal(expected, AutomationProperties.GetName(button));
+        var track = Gui.Find<Border>(app.Window, "ExclusiveTrack");
+        var warning = Gui.Find<Control>(app.Window, "ExclusiveWarning");
+        Assert.False(track.IsEffectivelyVisible);
         Assert.True(warning.IsEffectivelyVisible);
         var slot = (double)app.Window.FindResource("ExclusiveSlotWidth")!;
-        Assert.True(pill.Bounds.Width <= slot, $"the pill with its \"!\" ({pill.Bounds.Width}) fits its slot ({slot})");
+        Assert.True(button.Bounds.Width <= slot, $"the switch with its warning ({button.Bounds.Width}) fits its slot ({slot})");
 
         await OutputAsync(app, new OutputInfo("null", null, false)); // no audio device at all: no reason given
-        Assert.Contains("refused", pill.Classes);
-        Assert.Equal($"{AudioSettingsViewModel.ExclusiveRefusedTip}\nClick for shared mode.", ToolTip.GetTip(pill));
+        Assert.Contains("refused", button.Classes);
+        Assert.Equal($"{AudioSettingsViewModel.ExclusiveRefusedTip}\nClick for shared mode.", ToolTip.GetTip(button));
 
         await OutputAsync(app, new OutputInfo("scripted", "USB DAC", true)); // the device took it after all
-        Assert.DoesNotContain("refused", pill.Classes);
+        Assert.DoesNotContain("refused", button.Classes);
         Assert.False(warning.IsEffectivelyVisible);
-        Assert.Equal(AudioSettingsViewModel.ExclusiveOnTip, ToolTip.GetTip(pill));
+        Assert.True(track.IsEffectivelyVisible);
+        Assert.Equal(AudioSettingsViewModel.ExclusiveOnTip, ToolTip.GetTip(button));
     }
 
     [AvaloniaFact]
@@ -695,9 +705,9 @@ public sealed class AudioSettingsTests
 
         await OutputAsync(app, new OutputInfo("scripted", null, false, Notice: "The device runs at 48 kHz: the audio is resampled."));
 
-        Assert.DoesNotContain("refused", Pill(app).Classes);
-        Assert.DoesNotContain("on", Pill(app).Classes);
-        Assert.Equal(AudioSettingsViewModel.ExclusiveOffTip, ToolTip.GetTip(Pill(app)));
+        Assert.DoesNotContain("refused", ExclusiveButton(app).Classes);
+        Assert.DoesNotContain("on", ExclusiveButton(app).Classes);
+        Assert.Equal(AudioSettingsViewModel.ExclusiveOffTip, ToolTip.GetTip(ExclusiveButton(app)));
     }
 
     // ---- volume levelling (#139) --------------------------------------------------------------------------------
@@ -939,7 +949,7 @@ public sealed class AudioSettingsViewModelTests : IAsyncDisposable
 
     [Fact]
     [Trait("Category", "Unhappy")]
-    public void The_pill_on_a_settings_file_that_wont_take_it_stays_off_and_restarts_nothing()
+    public void The_player_switch_on_a_settings_file_that_wont_take_it_stays_off_and_restarts_nothing()
     {
         var vm = Create(new UnwritableSettings());
 

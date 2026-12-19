@@ -36,6 +36,8 @@
     </Style>
     <Style Selector="TextBlock.pageTitle">
         <Setter Property="FontSize" Value="{StaticResource PageTitleFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource PageTitleLineHeight}" />
+        <Setter Property="LetterSpacing" Value="{StaticResource PageTitleLetterSpacing}" />
         <Setter Property="FontWeight" Value="{StaticResource TitleFontWeight}" />
         <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>

@@ -325,9 +325,9 @@ public sealed class RadioPageTests
         // The player's queue on air: the current track, one up next, then the station's picks.
         app.Scripted!.SetQueue([SampleLibrary.Item(7, 1), SampleLibrary.Item(1, 1), SampleLibrary.Item(8, 2), SampleLibrary.Item(9, 1),
             SampleLibrary.Item(7, 3), SampleLibrary.Item(8, 1)], current: 0, upNext: 1, radio: new RadioFilter { Genres = ["Jazz"] });
-        await app.Scripted.PushAsync("queueChanged");
         await app.Scripted.PushAsync("stateChanged");
-        await Gui.UntilAsync(() => Page(app).NextPicks.Count == RadioPageViewModel.NextPickCount, "the next picks");
+        await app.Scripted.PushAsync("queueChanged");
+        await Gui.UntilAsync(() => app.ViewModel.Player.UpNext == 1 && Page(app).NextPicks.Count == RadioPageViewModel.NextPickCount, "the next picks");
 
         Assert.Equal("ON AIR", Gui.Find<TextBlock>(app.Window, "StationKicker").Text);
         Assert.Contains("live", Gui.Find<Border>(app.Window, "Station").Classes);

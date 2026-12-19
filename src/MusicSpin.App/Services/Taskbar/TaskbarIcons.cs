@@ -9,22 +9,20 @@ using Avalonia.Platform;
 namespace MusicSpin.App.Services.Taskbar;
 
 /// <summary>
-/// The thumbnail buttons' pictures (#142): the player bar's own icons (Icons/IconsResource.axaml) drawn into a square
-/// of pixels for a Windows icon. The icons are drawn in a 24 × 24 box; the middle 20 × 20 fills the square, so the
-/// glyphs keep the bar's proportions and a small margin.
+/// The Windows thumbnail buttons (#142) use the filled Fluent transport glyphs for legibility at small sizes.
+/// Keep their original 16 × 16 canvas, including the clear margin around each glyph.
 /// </summary>
 public static class TaskbarIcons
 {
-    /// <summary>The part of the icons' 24 × 24 box that fills the square.</summary>
-    public static readonly Rect ViewBox = new(2, 2, 20, 20);
+    private const double IconSize = 16;
 
     /// <summary>The icon resource of each glyph.</summary>
     public static string ResourceKey(ThumbGlyph glyph) => glyph switch
     {
-        ThumbGlyph.Previous => "Previous",
+        ThumbGlyph.Previous => "PreviousFilled",
         ThumbGlyph.Play => "Play",
-        ThumbGlyph.Pause => "Pause",
-        ThumbGlyph.Next => "Next",
+        ThumbGlyph.Pause => "PauseFilled",
+        ThumbGlyph.Next => "NextFilled",
         _ => throw new ArgumentOutOfRangeException(nameof(glyph), glyph, null),
     };
 
@@ -46,10 +44,10 @@ public static class TaskbarIcons
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         using var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
-        var scale = size / ViewBox.Width;
+        var scale = size / IconSize;
         using (var context = bitmap.CreateDrawingContext())
         {
-            using (context.PushTransform(Matrix.CreateTranslation(-ViewBox.X, -ViewBox.Y) * Matrix.CreateScale(scale, scale)))
+            using (context.PushTransform(Matrix.CreateScale(scale, scale)))
             {
                 context.DrawGeometry(new ImmutableSolidColorBrush(color), null, geometry);
             }

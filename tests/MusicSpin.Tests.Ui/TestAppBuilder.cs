@@ -8,7 +8,7 @@ namespace MusicSpin.Tests.Ui;
 
 /// <summary>
 /// The real app (its styles and resources) on the headless platform, drawn by Skia so frames can be captured, with the
-/// bundled Inter as the default font so text renders the same on every OS, and an animation clock that only tests move.
+/// bundled IBM Plex Sans as the default font so text renders the same on every OS, and an animation clock that only tests move.
 /// </summary>
 public static class TestAppBuilder
 {
@@ -17,7 +17,7 @@ public static class TestAppBuilder
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false, ShouldRenderOnUIThread = true, UseSharedMouseDevice = false })
             .WithInterFont()
-            .With(new Avalonia.Media.FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" })
+            .With(new Avalonia.Media.FontManagerOptions { DefaultFamilyName = "avares://MusicSpin/Assets/Fonts#IBM Plex Sans" })
             .With(MusicSpin.App.Program.Composition()) // as the app draws: separate dirty rectangles (#123)
             .AfterSetup(static _ => Harness.UiTime.FreezeAnimationClock());
 }

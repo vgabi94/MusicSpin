@@ -249,7 +249,8 @@ public sealed class DragAutoScrollTests
         Assert.Equal(atEnd, page.ScrollOffsetY);
 
         // cancel: the window loses the pointer
-        Mouse.Release(app.Window, MiddleOf(view)); // end that drag cleanly first
+        Mouse.Release(app.Window, default); // end that drag off the list so no background MoveAsync reloads Tracks
+        Assert.Equal(0, app.Window.Drag.Drops);
         page.ScrollBy(-page.ScrollOffsetY);
         Gui.Settle();
         // fresh drag, then capture lost
@@ -366,7 +367,8 @@ public sealed class DragAutoScrollTests
         app.Advance(TimeSpan.FromMilliseconds(200));
         Assert.Equal(atEnd, drawer.ScrollOffsetY);
 
-        Mouse.Release(app.Window, MiddleOf(view));
+        Mouse.Release(app.Window, default); // end that drag off the drawer so no background queue.move runs
+        Assert.Equal(0, app.Window.Drag.Drops);
         drawer.ScrollBy(-atEnd);
         Gui.Settle();
         Mouse.StartDrag(app.Window, QueueRow(app, 0));

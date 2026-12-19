@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using MusicSpin.App.Services;
 using MusicSpin.Core;
 using MusicSpin.Core.Equalization;
@@ -21,9 +22,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     private readonly ConcurrentDictionary<Connection, byte> _connections = new();
     private readonly ConcurrentDictionary<string, (int ExitCode, string Message)> _failures = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _holds = new(StringComparer.Ordinal);
-    private IPlayerListener? _listener;
     private CancellationTokenSource? _stop;
-    private Task? _accept;
 
     public static PlayerStatus Idle { get; } = new(PlayerState.Stopped, 0, 0, 1f, null, null, 0, null, null, false, null, null);
 
@@ -38,7 +37,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     /// <summary>Every request received, in order: (command, the whole request).</summary>
     public ConcurrentQueue<(string Cmd, JsonElement Request)> Requests { get; } = new();
 
-    public bool IsRunning => _listener is not null;
+    public bool IsRunning => _stop is not null;
 
     /// <summary>How many times the app started this player.</summary>
     public int AppStarts { get; private set; }
@@ -139,36 +138,17 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     public static QueueItem Item(string title, double duration = 300)
         => new("/music/" + title + ".flac", title, "Artist", "Album", DurationSeconds: duration, TrackId: title);
 
-    public void Start()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Endpoint.InfoFile)!);
-        _stop = new CancellationTokenSource();
-        _listener = PlayerTransport.Listen(Endpoint);
-        _accept = AcceptLoopAsync(_listener, _stop.Token);
-    }
+    public void Start() => _stop ??= new CancellationTokenSource();
 
     /// <summary>Stops listening and drops every connection (the player quit or crashed).</summary>
     public async Task StopAsync()
     {
-        if (_listener is not { } listener)
+        if (Interlocked.Exchange(ref _stop, null) is not { } stop)
         {
             return;
         }
 
-        // This stop's own: once the connections close, the app may start the player again (new ones).
-        _listener = null;
-        var (stop, accept) = (_stop!, _accept!);
         await stop.CancelAsync();
-        await listener.DisposeAsync();
-        try
-        {
-            await accept;
-        }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
-        {
-            // stopped
-        }
-
         foreach (var connection in _connections.Keys)
         {
             _connections.TryRemove(connection, out _);
@@ -244,22 +224,19 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             }
         }
 
-        return IsRunning ? await PlayerClient.ConnectAsync(Endpoint, cancellationToken: cancellationToken)
-            : throw new MusicSpinException(MusicSpinErrorCode.PlayerNotRunning, "The scripted player is not running.");
+        if (_stop is not { } stop)
+        {
+            throw new MusicSpinException(MusicSpinErrorCode.PlayerNotRunning, "The scripted player is not running.");
+        }
+
+        var (clientStream, serverStream) = DuplexChannelStream.CreatePair();
+        var connection = new Connection(serverStream);
+        _connections[connection] = 0;
+        _ = ServeAsync(connection, stop.Token);
+        return PlayerClient.Connect(Endpoint, clientStream);
     }
 
     public async ValueTask DisposeAsync() => await StopAsync();
-
-    private async Task AcceptLoopAsync(IPlayerListener listener, CancellationToken cancellationToken)
-    {
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            var stream = await listener.AcceptAsync(cancellationToken);
-            var connection = new Connection(stream);
-            _connections[connection] = 0;
-            _ = ServeAsync(connection, cancellationToken);
-        }
-    }
 
     private async Task ServeAsync(Connection connection, CancellationToken cancellationToken)
     {
@@ -543,6 +520,139 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
 
             _reader.Dispose();
             await stream.DisposeAsync();
+        }
+    }
+
+    private sealed class DuplexChannelStream(ChannelReader<byte[]> incoming, ChannelWriter<byte[]> outgoing) : Stream
+    {
+        private readonly CancellationTokenSource _closed = new();
+        private ReadOnlyMemory<byte> _pending;
+        private int _disposed;
+
+        public static (Stream Client, Stream Server) CreatePair()
+        {
+            var c2s = Channel.CreateUnbounded<byte[]>();
+            var s2c = Channel.CreateUnbounded<byte[]>();
+            return (new DuplexChannelStream(s2c.Reader, c2s.Writer), new DuplexChannelStream(c2s.Reader, s2c.Writer));
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (buffer.IsEmpty)
+            {
+                return 0;
+            }
+
+            if (!_pending.IsEmpty)
+            {
+                return TakePending(buffer.Span);
+            }
+
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closed.Token);
+            try
+            {
+                while (true)
+                {
+                    if (incoming.TryRead(out var chunk))
+                    {
+                        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+                        if (chunk.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        _pending = chunk;
+                        return TakePending(buffer.Span);
+                    }
+
+                    if (!await incoming.WaitToReadAsync(linked.Token).ConfigureAwait(false))
+                    {
+                        return 0;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (_closed.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new ObjectDisposedException(nameof(DuplexChannelStream));
+            }
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (count == 0)
+            {
+                return;
+            }
+
+            if (!outgoing.TryWrite(buffer.AsSpan(offset, count).ToArray()))
+            {
+                throw new IOException("The connection is closed.");
+            }
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (buffer.IsEmpty)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            if (!outgoing.TryWrite(buffer.ToArray()))
+            {
+                throw new IOException("The connection is closed.");
+            }
+
+            return ValueTask.CompletedTask;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                CloseOnce();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            CloseOnce();
+            return base.DisposeAsync();
+        }
+
+        private int TakePending(Span<byte> dst)
+        {
+            var n = Math.Min(dst.Length, _pending.Length);
+            _pending.Span[..n].CopyTo(dst);
+            _pending = _pending[n..];
+            return n;
+        }
+
+        private void CloseOnce()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            outgoing.TryComplete();
+            _closed.Cancel();
         }
     }
 }

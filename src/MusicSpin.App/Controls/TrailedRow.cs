@@ -5,7 +5,7 @@ namespace MusicSpin.App.Controls;
 
 /// <summary>
 /// A row centred in its width with something trailing it, <see cref="Spacing"/> after (#191: the transport's buttons,
-/// then the Exclusive pill). The first child is centred, so the play button stays over the middle of the position bar;
+/// then the Exclusive switch). The first child is centred, so the play button stays over the middle of the position bar;
 /// only when the trailer would not fit after it does the row move left, just as far as needed (and no further than the
 /// start). The trailer gets a slot <see cref="TrailerWidth"/> wide whatever it shows, so a longer trailer moves nothing.
 /// </summary>

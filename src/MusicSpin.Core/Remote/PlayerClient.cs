@@ -33,6 +33,14 @@ public sealed class PlayerClient : IAsyncDisposable
 
     public static TimeSpan DefaultRequestTimeout { get; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>Creates a client over an already-connected stream (used by in-memory test doubles).</summary>
+    internal static PlayerClient Connect(PlayerEndpoint endpoint, Stream stream, TimeSpan? requestTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(stream);
+        return new PlayerClient(endpoint, stream, requestTimeout ?? DefaultRequestTimeout);
+    }
+
     /// <exception cref="MusicSpinException">PlayerNotRunning; PlayerUnavailable.</exception>
     public static async Task<PlayerClient> ConnectAsync(PlayerEndpoint endpoint, TimeSpan? connectTimeout = null, TimeSpan? requestTimeout = null,
         CancellationToken cancellationToken = default)

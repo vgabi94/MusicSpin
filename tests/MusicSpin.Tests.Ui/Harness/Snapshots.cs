@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using SkiaSharp;
 
 namespace MusicSpin.Tests.Ui.Harness;
@@ -68,10 +70,7 @@ internal static class Snapshots
             Gui.FinishAnimations();
         }
 
-        using var frame = top.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
-        using var png = new MemoryStream();
-        frame.Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
-        using var actual = SKBitmap.Decode(png.ToArray());
+        using var actual = CaptureFrame(top);
         Match(actual, name);
     }
 
@@ -81,10 +80,7 @@ internal static class Snapshots
         ArgumentNullException.ThrowIfNull(top);
         ArgumentNullException.ThrowIfNull(region);
         Gui.FinishAnimations();
-        using var frame = top.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
-        using var png = new MemoryStream();
-        frame.Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
-        using var whole = SKBitmap.Decode(png.ToArray());
+        using var whole = CaptureFrame(top);
         var origin = region.TranslatePoint(default, top) ?? throw new InvalidOperationException($"{region} is not in the window.");
         var scale = whole.Width / top.Bounds.Width;
         var area = SKRectI.Round(new SKRect((float)(origin.X * scale), (float)(origin.Y * scale),
@@ -137,35 +133,117 @@ internal static class Snapshots
                 $"the size is {actual.Width}×{actual.Height}, the baseline's {expected.Width}×{expected.Height}.");
         }
 
-        using var diff = new SKBitmap(actual.Width, actual.Height);
-        var different = 0;
-        for (var y = 0; y < actual.Height; y++)
+        SKBitmap? ownedActual = null;
+        SKBitmap? ownedExpected = null;
+        try
         {
-            for (var x = 0; x < actual.Width; x++)
+            var actualBgra = ToBgra8888(actual, out ownedActual);
+            var expectedBgra = ToBgra8888(expected, out ownedExpected);
+            var aSpan = actualBgra.GetPixelSpan();
+            var eSpan = expectedBgra.GetPixelSpan();
+            var different = 0;
+            for (var i = 0; i < aSpan.Length; i += 4)
             {
-                var (a, e) = (actual.GetPixel(x, y), expected.GetPixel(x, y));
-                var off = Math.Max(Math.Max(Math.Abs(a.Red - e.Red), Math.Abs(a.Green - e.Green)),
-                    Math.Max(Math.Abs(a.Blue - e.Blue), Math.Abs(a.Alpha - e.Alpha)));
-                if (off > channelTolerance)
+                var d0 = Math.Abs(aSpan[i] - eSpan[i]);
+                var d1 = Math.Abs(aSpan[i + 1] - eSpan[i + 1]);
+                var d2 = Math.Abs(aSpan[i + 2] - eSpan[i + 2]);
+                var d3 = Math.Abs(aSpan[i + 3] - eSpan[i + 3]);
+                if (d0 > channelTolerance || d1 > channelTolerance || d2 > channelTolerance || d3 > channelTolerance)
                 {
                     different++;
-                    diff.SetPixel(x, y, SKColors.Red);
+                }
+            }
+
+            var result = new SnapshotComparison(different <= total * pixelTolerance, different, total, null);
+            if (result.Matches)
+            {
+                return result;
+            }
+
+            using var diff = new SKBitmap(actual.Width, actual.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            var dSpan = diff.GetPixelSpan();
+            for (var i = 0; i < aSpan.Length; i += 4)
+            {
+                var d0 = Math.Abs(aSpan[i] - eSpan[i]);
+                var d1 = Math.Abs(aSpan[i + 1] - eSpan[i + 1]);
+                var d2 = Math.Abs(aSpan[i + 2] - eSpan[i + 2]);
+                var d3 = Math.Abs(aSpan[i + 3] - eSpan[i + 3]);
+                if (d0 > channelTolerance || d1 > channelTolerance || d2 > channelTolerance || d3 > channelTolerance)
+                {
+                    dSpan[i] = 0;
+                    dSpan[i + 1] = 0;
+                    dSpan[i + 2] = 255;
+                    dSpan[i + 3] = 255;
                 }
                 else
                 {
-                    diff.SetPixel(x, y, new SKColor(e.Red, e.Green, e.Blue, 60));
+                    // Premultiplied BGRA with alpha = 60 over transparent (matches SKColor(r, g, b, 60)).
+                    dSpan[i] = (byte)((eSpan[i] * 60 + 127) / 255);
+                    dSpan[i + 1] = (byte)((eSpan[i + 1] * 60 + 127) / 255);
+                    dSpan[i + 2] = (byte)((eSpan[i + 2] * 60 + 127) / 255);
+                    dSpan[i + 3] = 60;
                 }
             }
-        }
 
-        var result = new SnapshotComparison(different <= total * pixelTolerance, different, total, null);
-        if (result.Matches)
+            WriteFailure(actual, diff, failurePrefix);
+            return result with { Problem = $"{different} of {total} pixels ({result.DifferentShare:P2}) differ; at most {pixelTolerance:P2} may." };
+        }
+        finally
         {
-            return result;
+            ownedActual?.Dispose();
+            ownedExpected?.Dispose();
+        }
+    }
+
+    private static SKBitmap ToBgra8888(SKBitmap bitmap, out SKBitmap? owned)
+    {
+        if (bitmap.ColorType == SKColorType.Bgra8888)
+        {
+            owned = null;
+            return bitmap;
         }
 
-        WriteFailure(actual, diff, failurePrefix);
-        return result with { Problem = $"{different} of {total} pixels ({result.DifferentShare:P2}) differ; at most {pixelTolerance:P2} may." };
+        var copy = new SKBitmap(bitmap.Width, bitmap.Height, SKColorType.Bgra8888, bitmap.AlphaType);
+        if (!bitmap.CopyTo(copy, SKColorType.Bgra8888))
+        {
+            copy.Dispose();
+            throw new InvalidOperationException($"Could not convert {bitmap.ColorType} to Bgra8888.");
+        }
+
+        owned = copy;
+        return copy;
+    }
+
+    private static unsafe SKBitmap CaptureFrame(TopLevel top)
+    {
+        using var frame = top.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
+        using var fb = frame.Lock();
+        var colorType = fb.Format == PixelFormats.Bgra8888 ? SKColorType.Bgra8888
+            : fb.Format == PixelFormats.Rgba8888 ? SKColorType.Rgba8888
+            : SKColorType.Unknown;
+        if (colorType == SKColorType.Unknown)
+        {
+            using var png = new MemoryStream();
+            frame.Save(png, new PngBitmapEncoderOptions());
+            return SKBitmap.Decode(png.ToArray());
+        }
+
+        var alphaType = fb.AlphaFormat switch
+        {
+            AlphaFormat.Opaque => SKAlphaType.Opaque,
+            AlphaFormat.Unpremul => SKAlphaType.Unpremul,
+            _ => SKAlphaType.Premul,
+        };
+        var bitmap = new SKBitmap(fb.Size.Width, fb.Size.Height, colorType, alphaType);
+        var src = (byte*)fb.Address;
+        var dst = (byte*)bitmap.GetPixels();
+        var copyBytes = Math.Min(fb.RowBytes, bitmap.RowBytes);
+        for (var y = 0; y < fb.Size.Height; y++)
+        {
+            Buffer.MemoryCopy(src + (y * fb.RowBytes), dst + (y * bitmap.RowBytes), bitmap.RowBytes, copyBytes);
+        }
+
+        return bitmap;
     }
 
     private static void WriteFailure(SKBitmap actual, SKBitmap? diff, string prefix)
@@ -181,10 +259,7 @@ internal static class Snapshots
     /// <summary>The rendered frame of <paramref name="top"/>, or the part of it under <paramref name="region"/>.</summary>
     public static SKBitmap Capture(TopLevel top, Control? region = null)
     {
-        using var frame = top.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
-        using var png = new MemoryStream();
-        frame.Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
-        var whole = SKBitmap.Decode(png.ToArray());
+        var whole = CaptureFrame(top);
         if (region is null)
         {
             return whole;

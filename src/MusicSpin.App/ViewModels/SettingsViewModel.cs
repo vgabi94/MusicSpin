@@ -16,7 +16,7 @@ public abstract record Choice(string Label);
 public sealed record Choice<T>(string Label, T Value) : Choice(Label);
 
 /// <summary>
-/// The Settings dialog (the player bar's cog). Every setting applies at once and is saved to <c>settings.json</c>; there
+/// The Settings dialog (the sidebar's Settings button). Every setting applies at once and is saved to <c>settings.json</c>; there
 /// is no Save button. The theme and Motion go to <see cref="IAppearance"/>, the speed and Motion to the spin clock; the
 /// design, tilt and depth are read by Now Playing and the shelf.
 /// </summary>

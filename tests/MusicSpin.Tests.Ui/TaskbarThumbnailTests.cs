@@ -366,7 +366,9 @@ public sealed class TaskbarThumbnailTests
         var pixels = TaskbarIcons.Render(geometry, 24, color);
 
         Assert.Equal(24 * 24 * 4, pixels.Length);
-        Assert.Equal(0, pixels[3]); // the corner is clear
+        // The entire glyph fits inside the square, with a transparent margin on every side.
+        var border = Enumerable.Range(0, 24 * 24).Where(i => i % 24 is 0 or 23 || i / 24 is 0 or 23);
+        Assert.All(border, i => Assert.Equal(0, pixels[(i * 4) + 3]));
         var solid = Enumerable.Range(0, 24 * 24).Where(i => pixels[(i * 4) + 3] == 255).ToList();
         Assert.True(solid.Count > 24 * 24 / 10, $"{glyph}: only {solid.Count} solid pixels");
         Assert.All(solid, i => Assert.Equal((color.B, color.G, color.R), (pixels[i * 4], pixels[(i * 4) + 1], pixels[(i * 4) + 2])));

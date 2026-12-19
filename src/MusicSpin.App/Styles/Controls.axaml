@@ -333,6 +333,7 @@
             </ControlTemplate>
         </Setter>
         <Style Selector="^:selected">
+            <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
             <Setter Property="Background" Value="{DynamicResource Bg3Brush}" />
             <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
         </Style>
@@ -405,7 +406,7 @@
         </Setter>
         <Setter Property="ItemTemplate">
             <DataTemplate x:DataType="vm:Choice">
-                <TextBlock Text="{Binding Label}" />
+                <TextBlock Text="{Binding Label}" LineHeight="{StaticResource SegmentLineHeight}" />
             </DataTemplate>
         </Setter>
         <Setter Property="Template">
@@ -732,5 +733,35 @@
                 </ControlTemplate>
             </Setter>
         </Style>
+    </ControlTheme>
+
+    <!-- Same indicator on album cards and beside the playing track's format. -->
+    <ControlTheme x:Key="HiResBadge" TargetType="ContentControl">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Padding" Value="{StaticResource HiResPadding}" />
+        <Setter Property="AutomationProperties.Name" Value="Hi-Res" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{DynamicResource HiResBackgroundBrush}"
+                        BorderBrush="{DynamicResource HiResBorderBrush}"
+                        BorderThickness="{StaticResource Hairline}"
+                        CornerRadius="{StaticResource HiResRadius}"
+                        Padding="{TemplateBinding Padding}">
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource HiResGap}">
+                        <controls:Icon Data="{StaticResource HiResBars}"
+                                       Foreground="{DynamicResource HiResBarsBrush}"
+                                       Width="{StaticResource HiResBarsWidth}"
+                                       Height="{StaticResource HiResBarsHeight}"
+                                       VerticalAlignment="Center" />
+                        <TextBlock Text="Hi-Res"
+                                   Foreground="{DynamicResource HiResBrush}"
+                                   FontSize="{StaticResource HiResFontSize}"
+                                   FontWeight="{StaticResource StrongFontWeight}"
+                                   LetterSpacing="{StaticResource HiResLetterSpacing}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
     </ControlTheme>
 </ResourceDictionary>

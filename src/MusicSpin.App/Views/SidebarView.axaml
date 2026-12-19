@@ -44,14 +44,28 @@
     </UserControl.DataTemplates>
 
     <Border Classes="sidebar">
-        <ScrollViewer>
-            <StackPanel>
-                <TextBlock Classes="navHeader" Text="LIBRARY" />
-                <ItemsControl Name="LibraryItems" ItemsSource="{Binding Library}" />
-                <TextBlock Classes="navHeader" Text="PLAYLISTS" />
-                <ContentControl Name="FavoritesItem" Content="{Binding Favorites}" />
-                <ItemsControl Name="PlaylistItems" ItemsSource="{Binding Playlists}" />
-            </StackPanel>
-        </ScrollViewer>
+        <Grid RowDefinitions="*,Auto">
+            <ScrollViewer>
+                <StackPanel>
+                    <TextBlock Classes="navHeader" Text="LIBRARY" />
+                    <ItemsControl Name="LibraryItems" ItemsSource="{Binding Library}" />
+                    <TextBlock Classes="navHeader" Text="PLAYLISTS" />
+                    <ContentControl Name="FavoritesItem" Content="{Binding Favorites}" />
+                    <ItemsControl Name="PlaylistItems" ItemsSource="{Binding Playlists}" />
+                </StackPanel>
+            </ScrollViewer>
+            <Button Name="SettingsButton"
+                    Grid.Row="1"
+                    Classes="nav"
+                    DataContext="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Settings}"
+                    Classes.on="{Binding IsOpen}"
+                    Command="{Binding OpenCommand}"
+                    AutomationProperties.Name="Settings">
+                <StackPanel>
+                    <controls:Icon Data="{StaticResource Settings}" />
+                    <TextBlock Text="Settings" />
+                </StackPanel>
+            </Button>
+        </Grid>
     </Border>
 </UserControl>

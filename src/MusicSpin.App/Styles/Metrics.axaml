@@ -30,7 +30,7 @@
     <!-- The accent centre of the brand disc: the inner 28% of its radius, plus the dark ring around it. -->
     <sys:Double x:Key="BrandLabelSize">9</sys:Double>
     <sys:Double x:Key="BrandLabelInnerSize">7</sys:Double>
-    <sys:Double x:Key="BrandFontSize">14</sys:Double>
+    <sys:Double x:Key="BrandFontSize">14.8</sys:Double>
     <!-- The app menu after the title (#135): its titles, and the gap before the shortcuts in its lists. -->
     <Thickness x:Key="AppMenuBarItemPadding">10,5</Thickness>
     <Thickness x:Key="MenuGestureMargin">24,0,0,0</Thickness>
@@ -48,7 +48,7 @@
     <sys:Double x:Key="SearchWidth">320</sys:Double>
     <Thickness x:Key="SearchPadding">10,5</Thickness>
     <CornerRadius x:Key="SearchRadius">8</CornerRadius>
-    <sys:Double x:Key="SearchFontSize">13</sys:Double>
+    <sys:Double x:Key="SearchFontSize">13.2</sys:Double>
     <sys:Double x:Key="SearchIconSize">14</sys:Double>
     <Thickness x:Key="SearchIconMargin">0,0,8,0</Thickness>
     <!-- The clear button overhangs the text line so the search bar keeps its height when text appears (#220). -->
@@ -67,12 +67,15 @@
 
     <!-- Sidebar -->
     <Thickness x:Key="SidebarPadding">10,12</Thickness>
-    <sys:Double x:Key="NavFontSize">13.5</sys:Double>
+    <sys:Double x:Key="NavFontSize">14</sys:Double>
     <sys:Double x:Key="NavHeaderFontSize">11</sys:Double>
-    <sys:Double x:Key="NavHeaderLetterSpacing">0.9</sys:Double>
+    <sys:Double x:Key="NavHeaderLetterSpacing">1.1</sys:Double>
     <Thickness x:Key="NavHeaderMargin">10,14,10,6</Thickness>
     <Thickness x:Key="NavItemPadding">10,7</Thickness>
     <CornerRadius x:Key="NavItemRadius">7</CornerRadius>
+    <sys:Double x:Key="IconStrokeThickness">1.15</sys:Double>
+    <sys:Double x:Key="NavLineHeight">17</sys:Double>
+    <sys:Double x:Key="NavHeaderLineHeight">14</sys:Double>
     <sys:Double x:Key="NavIconSize">14</sys:Double>
     <sys:Double x:Key="NavIconGap">8</sys:Double>
     <!-- Favorites' track count after its name. -->
@@ -83,8 +86,10 @@
     <!-- Content -->
     <Thickness x:Key="ToolbarPadding">28,18,28,10</Thickness>
     <sys:Double x:Key="ToolbarGap">18</sys:Double>
-    <sys:Double x:Key="PageTitleFontSize">22</sys:Double>
-    <sys:Double x:Key="PageCountFontSize">13</sys:Double>
+    <sys:Double x:Key="PageTitleFontSize">23.2</sys:Double>
+    <sys:Double x:Key="PageTitleLineHeight">27</sys:Double>
+    <sys:Double x:Key="PageTitleLetterSpacing">-0.22</sys:Double>
+    <sys:Double x:Key="PageCountFontSize">13.25</sys:Double>
     <Thickness x:Key="PageCountMargin">6,0,0,3</Thickness>
     <Thickness x:Key="ViewPadding">28,8,28,40</Thickness>
     <sys:Double x:Key="BodyFontSize">13.5</sys:Double>
@@ -112,7 +117,7 @@
     <sys:Double x:Key="DropdownGap">4</sys:Double>
     <Thickness x:Key="DropdownPadding">8,4</Thickness>
     <CornerRadius x:Key="DropdownRadius">6</CornerRadius>
-    <sys:Double x:Key="DropdownFontSize">12.5</sys:Double>
+    <sys:Double x:Key="DropdownFontSize">12.9</sys:Double>
     <sys:Double x:Key="DropdownChevronSize">8</sys:Double>
     <Thickness x:Key="DropdownChevronMargin">5,1,0,0</Thickness>
 
@@ -122,7 +127,7 @@
     <CornerRadius x:Key="MenuRadius">9</CornerRadius>
     <Thickness x:Key="MenuEntryPadding">10,7</Thickness>
     <CornerRadius x:Key="MenuEntryRadius">6</CornerRadius>
-    <sys:Double x:Key="MenuFontSize">13</sys:Double>
+    <sys:Double x:Key="MenuFontSize">13.3</sys:Double>
     <sys:Double x:Key="MenuCheckSize">12</sys:Double>
     <sys:Double x:Key="MenuAnchorGap">4</sys:Double>
     <sys:Double x:Key="MenuWindowMargin">8</sys:Double>
@@ -133,8 +138,8 @@
     <sys:Double x:Key="MenuCaptionFontSize">12.5</sys:Double>
 
     <!-- Group headers (mockup: .group-h, .group + .group); tall enough for the Play and Radio pills (#41, #23). -->
-    <sys:Double x:Key="GroupHeaderFontSize">13</sys:Double>
-    <sys:Double x:Key="GroupHeaderLetterSpacing">1.04</sys:Double>
+    <sys:Double x:Key="GroupHeaderFontSize">13.4</sys:Double>
+    <sys:Double x:Key="GroupHeaderLetterSpacing">1.42</sys:Double>
     <sys:Double x:Key="GroupHeaderMinHeight">24</sys:Double>
     <Thickness x:Key="GroupHeaderMargin">0,30,0,12</Thickness>
     <Thickness x:Key="FirstGroupHeaderMargin">0,0,0,12</Thickness>
@@ -142,14 +147,14 @@
 
     <!--
       Radio (#41, #23, #24). A group's Play and Radio pills (mockup: .group-acts, .radio-btn, .group-play): 6 apart,
-      padded 3 10 3 8, in 11.5 type, with a 15 icon 5 from the label. The mockup's icons are lines 2 wide in a 24 box,
+      padded 3 10 3 8, in 11.8 type, with a 15 icon 5 from the label. The mockup's icons are lines 2 wide in a 24 box,
       so 1.25 at 15. On a grouped crate's label they are icons only, laid out at the crate's full size (÷ .62): padded 6,
       2 apart, 8 in from the box's end. The waves fade to 25% as they pulse (@keyframes onair).
     -->
     <sys:Double x:Key="GroupActsGap">6</sys:Double>
     <Thickness x:Key="GroupActPadding">8,3,10,3</Thickness>
     <CornerRadius x:Key="GroupActRadius">999</CornerRadius>
-    <sys:Double x:Key="GroupActFontSize">11.5</sys:Double>
+    <sys:Double x:Key="GroupActFontSize">11.8</sys:Double>
     <sys:Double x:Key="GroupActIconSize">15</sys:Double>
     <sys:Double x:Key="GroupActIconGap">5</sys:Double>
     <sys:Double x:Key="RadioIconStroke">1.25</sys:Double>
@@ -248,7 +253,11 @@
     <CornerRadius x:Key="PlayFabRadius">20</CornerRadius>
     <Thickness x:Key="PlayFabMargin">8</Thickness>
     <sys:Double x:Key="PlayFabIconSize">14</sys:Double>
-    <sys:Double x:Key="CardTitleFontSize">14</sys:Double>
+    <sys:Double x:Key="SongTitleLineHeight">17</sys:Double>
+    <sys:Double x:Key="SongTitleLetterSpacing">-0.08</sys:Double>
+    <sys:Double x:Key="SongDetailsLineHeight">16</sys:Double>
+    <sys:Double x:Key="SongDetailsFontSize">12.8</sys:Double>
+    <sys:Double x:Key="SongTitleFontSize">14.2</sys:Double>
     <Thickness x:Key="CardTitleMargin">0,10,0,0</Thickness>
     <Thickness x:Key="CardDetailsMargin">0,2,0,0</Thickness>
     <sys:Double x:Key="CardDetailsGap">6</sys:Double>
@@ -379,8 +388,8 @@
     <!--
       Its columns (#133): each part has its own width, whatever it shows, and the transport takes the rest. The song (the
       sleeve, then its text; at least this wide, and on a wide window up to the volume, #189); the volume (the speaker 30,
-      the bar 90, the box 2 + 46, 8 apart; in decibels the bar 68 and the box 68, #39); the analyzer; the format and the two round buttons, wide enough for the
-      longest format label beside HI-RES.
+      the bar 90, the box 2 + 46, 8 apart; in decibels the bar 68 and the box 68, #39); the analyzer; the format and the queue button, wide enough for the
+      longest format label beside Hi-Res.
     -->
     <sys:Double x:Key="PlayerSongMinWidth">280</sys:Double>
     <GridLength x:Key="PlayerVolumeColumn">184</GridLength>
@@ -398,8 +407,6 @@
     <sys:Double x:Key="MiniCoverSize">58</sys:Double>
     <sys:Double x:Key="MiniVinylSize">52</sys:Double>
     <Thickness x:Key="MiniVinylMargin">4,3,0,0</Thickness>
-    <sys:Double x:Key="PlayerTitleFontSize">14</sys:Double>
-    <sys:Double x:Key="PlayerArtistFontSize">12.5</sys:Double>
     <!-- The heart at the end of the title's line: its button overhangs the line, so the line keeps its height. -->
     <sys:Double x:Key="PlayerHeartSize">20</sys:Double>
     <Thickness x:Key="PlayerHeartMargin">4,-3,0,-3</Thickness>
@@ -417,7 +424,8 @@
     <!-- The buttons above the position (mockup: .transport, gap 6). -->
     <sys:Double x:Key="TransportRowGap">6</sys:Double>
     <sys:Double x:Key="ProgressGap">8</sys:Double>
-    <sys:Double x:Key="ProgressFontSize">11.5</sys:Double>
+    <sys:Double x:Key="ProgressLineHeight">14</sys:Double>
+    <sys:Double x:Key="ProgressFontSize">11.8</sys:Double>
     <!--
       The elapsed time box (mockup: .tnum) and the duration after the bar, each in a column that holds "0:00:00" in
       tabular digits, so neither the bar nor the times move as the time grows a digit (#133).
@@ -426,35 +434,38 @@
     <Thickness x:Key="TimeBoxPadding">4,2</Thickness>
     <CornerRadius x:Key="TimeBoxRadius">5</CornerRadius>
     <Thickness x:Key="DurationPadding">5,0,0,0</Thickness>
-    <!-- The right-hand side: the format, then the queue and settings buttons (mockup: .right, .tech, .badge, .qbtn). -->
+    <!-- The right-hand side: the format, then the queue button (mockup: .right, .tech, .badge, .qbtn). -->
     <sys:Double x:Key="PlayerRightGap">18</sys:Double>
+    <sys:Double x:Key="PlayerRightLineHeight">15</sys:Double>
     <sys:Double x:Key="PlayerRightFontSize">12</sys:Double>
     <sys:Double x:Key="TechGap">8</sys:Double>
     <Thickness x:Key="BadgePadding">7,2</Thickness>
     <CornerRadius x:Key="BadgeRadius">4</CornerRadius>
-    <sys:Double x:Key="HiResFontSize">9.5</sys:Double>
-    <Thickness x:Key="HiResPadding">4,1</Thickness>
-    <CornerRadius x:Key="HiResRadius">3</CornerRadius>
-    <sys:Double x:Key="HiResLetterSpacing">0.4</sys:Double>
-    <!--
-      The Exclusive pill after Repeat (#191): HI-RES's size and letters; its edge a rectangle so it can be dashed; a slot
-      wide enough for "EXCLUSIVE !", so the buttons don't move when it shows the "!".
-    -->
+    <sys:Double x:Key="HiResFontSize">10.1</sys:Double>
+    <Thickness x:Key="HiResPadding">3,1</Thickness>
+    <Thickness x:Key="CardHiResPadding">3,0</Thickness>
+    <CornerRadius x:Key="HiResRadius">4</CornerRadius>
+    <sys:Double x:Key="HiResLetterSpacing">-0.1</sys:Double>
+    <sys:Double x:Key="HiResGap">2</sys:Double>
+    <sys:Double x:Key="HiResBarsWidth">7</sys:Double>
+    <sys:Double x:Key="HiResBarsHeight">10</sys:Double>
+    <!-- The switch and the warning share a slot so the transport stays centred in all three states. -->
     <sys:Double x:Key="ExclusiveSlotWidth">76</sys:Double>
-    <Thickness x:Key="ExclusivePadding">5,2</Thickness>
-    <sys:Double x:Key="ExclusiveRadius">3</sys:Double>
-    <sys:Double x:Key="ExclusiveEdgeThickness">1</sys:Double>
-    <sys:Double x:Key="PlayerButtonsGap">6</sys:Double>
+    <sys:Double x:Key="ExclusiveFontSize">11</sys:Double>
+    <sys:Double x:Key="ExclusiveGap">4</sys:Double>
+    <sys:Double x:Key="ExclusiveTrackWidth">21</sys:Double>
+    <sys:Double x:Key="ExclusiveTrackHeight">12</sys:Double>
+    <CornerRadius x:Key="ExclusiveRadius">6</CornerRadius>
+    <Thickness x:Key="ExclusiveTrackPadding">2,0</Thickness>
+    <sys:Double x:Key="ExclusiveThumbSize">7</sys:Double>
     <sys:Double x:Key="RoundButtonSize">30</sys:Double>
     <CornerRadius x:Key="RoundButtonRadius">15</CornerRadius>
-    <sys:Double x:Key="QueueIconSize">14</sys:Double>
-    <sys:Double x:Key="CogIconSize">18</sys:Double>
-    <sys:Double x:Key="CogStrokeThickness">1.6</sys:Double>
+    <sys:Double x:Key="QueueIconSize">16</sys:Double>
     <sys:Double x:Key="CountBadgeSize">17</sys:Double>
     <Thickness x:Key="CountBadgePadding">4,0</Thickness>
     <CornerRadius x:Key="CountBadgeRadius">9</CornerRadius>
-    <sys:Double x:Key="CountBadgeFontSize">10</sys:Double>
-    <Thickness x:Key="CountBadgeMargin">0,-4,-6,0</Thickness>
+    <sys:Double x:Key="CountBadgeFontSize">10.3</sys:Double>
+    <Thickness x:Key="CountBadgeMargin">0,-11,-6,0</Thickness>
 
     <!-- Bars you drag (mockup: .bar, .vbar): a 4 px line in a 20 px hit area, a 14 px handle. -->
     <sys:Double x:Key="ScrubBarHeight">20</sys:Double>
@@ -487,7 +498,7 @@
     <!-- The volume (mockup: .vol, .vbar, .vnum). -->
     <sys:Double x:Key="VolumeGap">8</sys:Double>
     <sys:Double x:Key="SpeakerIconSize">21</sys:Double>
-    <sys:Double x:Key="SpeakerStrokeThickness">1.7</sys:Double>
+    <sys:Double x:Key="SpeakerStrokeThickness">1.2</sys:Double>
     <sys:Double x:Key="VolumeBarWidth">90</sys:Double>
     <sys:Double x:Key="VolumeBoxWidth">46</sys:Double>
     <!-- In decibels (#39) the box takes "−60.5 dB" and the bar gives it the room, so the column keeps its width. -->
@@ -496,7 +507,7 @@
     <Thickness x:Key="VolumeBoxMargin">2,0,0,0</Thickness>
     <Thickness x:Key="VolumeBoxPadding">5,3</Thickness>
     <CornerRadius x:Key="VolumeBoxRadius">6</CornerRadius>
-    <sys:Double x:Key="VolumeFontSize">12.5</sys:Double>
+    <sys:Double x:Key="VolumeFontSize">13</sys:Double>
     <sys:Double x:Key="MutedOpacity">0.45</sys:Double>
     <sys:Double x:Key="MutedFillOpacity">0.35</sys:Double>
 
@@ -624,7 +635,8 @@
     <Thickness x:Key="SegmentPadding">11,4</Thickness>
     <Thickness x:Key="SegmentBorderThickness">1</Thickness>
     <CornerRadius x:Key="SegmentRadius">6</CornerRadius>
-    <sys:Double x:Key="SegmentFontSize">13</sys:Double>
+    <sys:Double x:Key="SegmentLineHeight">16</sys:Double>
+    <sys:Double x:Key="SegmentFontSize">13.4</sys:Double>
     <!-- Settings › Turntable › Design: a card per design, its preview over its name. -->
     <sys:Double x:Key="DesignCardGap">8</sys:Double>
     <Thickness x:Key="DesignCardPadding">6,6,6,5</Thickness>
