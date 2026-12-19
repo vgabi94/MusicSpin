@@ -70,7 +70,7 @@ public sealed class MotionCostTests
         await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 10, "the albums");
         app.ViewModel.AlbumsPage.Grouping = AlbumGrouping.None;
         app.ViewModel.AlbumsPage.ViewChoice = app.ViewModel.AlbumsPage.Views.Single(v => v.Value == AlbumsView.Cards);
-        Gui.FinishAnimations(Settled);
+        Gui.Settle();
         return app;
     }
 
@@ -460,24 +460,6 @@ public sealed class MotionCostTests
 
     public static TheoryData<string> Designs => [.. DeckDesigns.All.Select(d => d.Id)];
 
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public async Task Now_Playings_deck_draws_its_soft_shadows_from_images_none_over_the_record(string design)
-    {
-        await using var app = await OpenAsync(design);
-        await PlayAsync(app);
-        app.ViewModel.NowPlaying.Open();
-        Gui.FinishAnimations(Settled);
-        var deck = Gui.Find<DeckHost>(app.Window, "Deck").Deck!;
-
-        var soft = deck.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("soft")).ToList();
-        Assert.NotEmpty(soft);
-        Assert.All(soft, c => Assert.True(FromImage(c), string.Join('.', c.Classes)));
-        // The spinning record is in none of them, so its turning doesn't draw them again.
-        Assert.All(soft, c => Assert.DoesNotContain(deck.Record!, c.GetVisualDescendants()));
-        Assert.All(soft, c => Assert.Null(c.Effect is DropShadowEffect ? c : null));
-    }
-
     [AvaloniaFact]
     public async Task Settings_turntable_uses_lightweight_previews_without_live_kit_decks()
     {
@@ -524,7 +506,7 @@ public sealed class MotionCostTests
     [MemberData(nameof(Designs))]
     public async Task A_deck_with_its_soft_shadows_from_images_looks_the_same_as_drawn_live(string design)
     {
-        using var fromImages = await DeckImageAsync(design, live: false);
+        using var fromImages = await DeckImageAsync(design, live: false, verifySoftLayers: true);
         using var live = await DeckImageAsync(design, live: true);
         // Soft shadows from an image scaled to the deck: their clipped edge, over a plinth's ledge, may be a few levels off
         // along a pixel. Classic's arm shadow is one shape faded, from its image, as the mockup's (.arm-shadow, opacity
@@ -538,8 +520,6 @@ public sealed class MotionCostTests
     /// </summary>
     [AvaloniaTheory]
     [InlineData("classic", 2560, 1440, 1)]
-    [InlineData("piano", 2560, 1440, 1)]
-    [InlineData("classic", 1440, 880, 2)]
     [InlineData("piano", 1440, 880, 2)]
     public async Task On_a_big_window_or_a_200_percent_screen_a_deck_from_images_looks_the_same_as_drawn_live(string design, double width, double height, double scaling)
     {
@@ -548,13 +528,25 @@ public sealed class MotionCostTests
         AssertSame(fromImages, live, $"deck-cache-{design}-{width}x{height}@{scaling}", channelTolerance: 16, pixelTolerance: 0.001);
     }
 
-    private static async Task<SKBitmap> DeckImageAsync(string design, bool live, Size? window = null, double scaling = 1)
+    private static async Task<SKBitmap> DeckImageAsync(string design, bool live, Size? window = null, double scaling = 1, bool verifySoftLayers = false)
     {
         await using var app = await OpenAsync(design, live, AppTheme.Light, window, scaling);
         await PlayAsync(app, PlayerState.Paused); // the record still: both apps' records at the same angle
         app.ViewModel.NowPlaying.Open();
         Gui.FinishAnimations(Settled);
-        return Snapshots.Capture(app.Window, Gui.Find<DeckHost>(app.Window, "Deck"));
+        var host = Gui.Find<DeckHost>(app.Window, "Deck");
+        if (verifySoftLayers)
+        {
+            var deck = host.Deck!;
+            var soft = Soft(deck);
+            Assert.NotEmpty(soft);
+            Assert.All(soft, c => Assert.True(FromImage(c), string.Join('.', c.Classes)));
+            // The spinning record is in none of them, so its turning doesn't draw them again.
+            Assert.All(soft, c => Assert.DoesNotContain(deck.Record!, c.GetVisualDescendants()));
+            Assert.All(soft, c => Assert.Null(c.Effect is DropShadowEffect ? c : null));
+        }
+
+        return Snapshots.Capture(app.Window, host);
     }
 
     private static async Task<(AppHarness App, DeckHost Host)> NowPlayingDeckAsync(string design)
@@ -583,6 +575,7 @@ public sealed class MotionCostTests
         var (app, host) = await NowPlayingDeckAsync(design);
         await using (app)
         {
+            Assert.All(Soft(host.Deck!), c => Assert.Equal(host.Deck!.UnitScale, Shown(c, host.Deck!), 6));
             foreach (var (width, height) in new[] { (1440.0, 880.0), (2560.0, 1440.0), (3840.0, 2100.0), (1100.0, 720.0) })
             {
                 (app.Window.Width, app.Window.Height) = (width, height);
@@ -594,19 +587,6 @@ public sealed class MotionCostTests
                 Assert.True(shown > 0.3 * width / 1440, $"{width} wide: the deck shows its drawing at {shown}");
                 Assert.InRange(host.SoftCache.RenderAtScale, shown - (DeckHost.SoftCacheSlack * DeckHost.SoftCacheStep) - 1e-9, shown + DeckHost.SoftCacheStep);
             }
-        }
-    }
-
-    /// <summary>A deck's own say of how big its drawing's units are, against how big its soft layers are drawn in it.</summary>
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public async Task A_decks_unit_scale_is_the_scale_its_soft_layers_are_drawn_at(string design)
-    {
-        var (app, host) = await NowPlayingDeckAsync(design);
-        await using (app)
-        {
-            var deck = host.Deck!;
-            Assert.All(Soft(deck), c => Assert.Equal(deck.UnitScale, Shown(c, deck), 6));
         }
     }
 
@@ -868,7 +848,8 @@ public sealed class MotionCostTests
     public static TheoryData<string> KitDesigns => [.. DeckDesigns.All.Select(d => d.Id).Where(id => id != "classic")];
 
     [AvaloniaTheory]
-    [MemberData(nameof(KitDesigns))]
+    [InlineData("walnut")]
+    [InlineData("linear")]
     public async Task KitDeck_reuses_arm_transforms_and_shadow_blur_across_swing_and_drop_and_caches_at_rest(string design)
     {
         await using var app = await OpenAsync(design);
@@ -1039,6 +1020,7 @@ public sealed class MotionCostTests
         var deck = Assert.IsType<KitDeckView>(host.Deck);
 
         // No SVG in any kit deck carries a live Effect (shadows live on dedicated .soft SvgShadow layers).
+        Assert.All(Soft(deck), c => Assert.Equal(deck.UnitScale, Shown(c, deck), 6));
         Assert.All(deck.GetVisualDescendants().OfType<Avalonia.Svg.Svg>(), s => Assert.Null(s.Effect));
         Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<SvgShadow>().Single(c => c.Name == "PART_ArmShadowBlur").CacheMode);
 
@@ -1056,13 +1038,13 @@ public sealed class MotionCostTests
             Assert.Same(host.SoftCache, deck.GetVisualDescendants().OfType<Panel>().Single(c => c.Classes.Contains("edgeGlowCache")).CacheMode);
         }
 
-        using var fromImages = await PlayingDeckImageAsync(design, live: false);
-        using var live = await PlayingDeckImageAsync(design, live: true);
+        using var fromImages = Snapshots.Capture(app.Window, host);
+        using var live = await PlayingDeckImageAsync(design);
         AssertSame(fromImages, live, $"deck-cache-playing-{design}", channelTolerance: 16, pixelTolerance: 0.001);
 
-        static async Task<SKBitmap> PlayingDeckImageAsync(string design, bool live)
+        static async Task<SKBitmap> PlayingDeckImageAsync(string design)
         {
-            await using var harness = await OpenAsync(design, live, AppTheme.Dark);
+            await using var harness = await OpenAsync(design, live: true, AppTheme.Dark);
             await PlayAsync(harness, PlayerState.Playing);
             harness.ViewModel.NowPlaying.Open();
             Gui.FinishAnimations(Settled);

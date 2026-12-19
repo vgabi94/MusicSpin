@@ -138,41 +138,129 @@ public sealed class DeckDesignTests
 
     [AvaloniaTheory]
     [MemberData(nameof(Designs))]
-    public void The_arm_is_parked_over_the_lead_in_and_lowered_at_the_designs_angles(string design)
+    public void Each_deck_design_passes_arm_record_lights_accent_and_font_checks(string design)
     {
-        var (window, deck) = Show(design);
-        var (_, rest, play, travel) = Kit[design];
+        var (classicWindow, classic) = ShowClassic();
+        var (window, deck) = Show(design, "#E86A3C");
+        try
+        {
+            var (_, rest, play, travel) = Kit[design];
 
-        Assert.Equal((0.0, 0.0), (deck.Swing, deck.Drop));
-        Assert.Equal(travel == 0 ? (rest, KitDeckView.LiftedScale, 0.0) : (0.0, KitDeckView.LiftedScale, 0.0), Pose(deck));
+            // Fonts: every engraving draws in the design's bundled font and weight file, not a fallback.
+            var texts = deck.GetVisualDescendants().OfType<DeckText>().ToList();
+            Assert.NotEmpty(texts);
+            foreach (var text in texts)
+            {
+                Assert.True(FontManager.Current.TryGetGlyphTypeface(text.Typeface, out var face), $"{text.Text}: no face for {text.FontFamily}");
+                Assert.StartsWith(Font[design], face.FamilyName, StringComparison.Ordinal);
+                Assert.Equal((text.Text, text.FontWeight), (text.Text, face.Weight));
+            }
 
-        Set(deck, ArmState.OverLeadIn, spinning: true);
-        Assert.Equal((1.0, 0.0), (deck.Swing, deck.Drop));
-        Assert.Equal(travel == 0 ? (play, KitDeckView.LiftedScale, 0.0) : (0.0, KitDeckView.LiftedScale, -travel), Pose(deck));
+            // Record parked: matches Classic deck style, size, centring, and groove pitch.
+            using (classicWindow.CaptureRenderedFrame())
+            using (window.CaptureRenderedFrame())
+            {
+            }
 
-        Set(deck, ArmState.Lowered, spinning: true);
-        Assert.Equal((1.0, 1.0), (deck.Swing, deck.Drop));
-        Assert.Equal(travel == 0 ? (play, 1.0, 0.0) : (0.0, 1.0, -travel), Pose(deck));
+            var expected = Assert.IsType<VinylView>(classic.Record);
+            var record = Assert.IsType<VinylView>(deck.Record);
+            Assert.Equal(RecordStyle(expected), RecordStyle(record));
+            var before = OnScreen(window, record);
+            Assert.Equal(OnScreen(classicWindow, expected).Size, before.Size);
+            var platter = OnScreen(window, deck.GetVisualDescendants().OfType<Panel>().Single(p => p.Classes.Contains("platter")));
+            Assert.Equal(platter.Width * 0.98, before.Width, 3);
+            Assert.Equal(platter.Height * 0.98, before.Height, 3);
+            Assert.Equal(platter.Center.X, before.Center.X, 3);
+            Assert.Equal(platter.Center.Y, before.Center.Y, 3);
+            Assert.Equal(expected.GroovePitch * OnScreen(classicWindow, expected).Width / expected.Bounds.Width,
+                record.GroovePitch * before.Width / record.Bounds.Width, 6);
+            Assert.Equal(expected.GrooveImagePixels, record.GrooveImagePixels);
 
-        // A pause lifts it where it is; a stop takes it home.
-        Set(deck, ArmState.OverLeadIn, spinning: false);
-        Assert.Equal((1.0, 0.0), (deck.Swing, deck.Drop));
-        Set(deck, ArmState.Parked, spinning: false);
-        Assert.Equal((0.0, 0.0), (deck.Swing, deck.Drop));
-        window.Close();
-    }
+            // Empty platter: taking the record off and putting it back keeps its bounds and draws cleanly.
+            deck.IsEmpty = true;
+            Gui.Settle();
+            Assert.False(record.IsEffectivelyVisible);
+            Assert.Equal(before, OnScreen(window, record));
+            using (window.CaptureRenderedFrame())
+            {
+            }
 
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void Lowered_the_stylus_lands_in_the_lead_in_groove_and_parked_it_is_off_the_record(string design)
-    {
-        var (window, deck) = Show(design);
-        Assert.True(StylusOnRecord(deck) > 1, $"parked, the stylus is {StylusOnRecord(deck):0.000} of the radius out");
+            deck.IsEmpty = false;
+            Gui.Settle();
+            Assert.True(record.IsEffectivelyVisible);
+            Assert.Equal(before, OnScreen(window, record));
 
-        Set(deck, ArmState.Lowered, spinning: true);
+            // Arm angles, stylus lead-in, lights, and album accent across states.
+            Assert.Equal((0.0, 0.0), (deck.Swing, deck.Drop));
+            Assert.Equal(travel == 0 ? (rest, KitDeckView.LiftedScale, 0.0) : (0.0, KitDeckView.LiftedScale, 0.0), Pose(deck));
+            Assert.True(StylusOnRecord(deck) > 1, $"parked, the stylus is {StylusOnRecord(deck):0.000} of the radius out");
+            AssertLights(design, deck, ArmState.Parked, spinning: false);
 
-        Assert.InRange(StylusOnRecord(deck), LeadInFrom, LeadInTo);
-        window.Close();
+            Set(deck, ArmState.Parked, spinning: true);
+            AssertLights(design, deck, ArmState.Parked, spinning: true);
+
+            Set(deck, ArmState.OverLeadIn, spinning: true);
+            Assert.Equal((1.0, 0.0), (deck.Swing, deck.Drop));
+            Assert.Equal(travel == 0 ? (play, KitDeckView.LiftedScale, 0.0) : (0.0, KitDeckView.LiftedScale, -travel), Pose(deck));
+            AssertLights(design, deck, ArmState.OverLeadIn, spinning: true);
+
+            foreach (var d in new DeckView[] { classic, deck })
+            {
+                d.Arm = ArmState.Lowered;
+                d.IsSpinning = true;
+                d.Angle = 77;
+            }
+
+            Gui.FinishAnimations(Settled);
+            using (classicWindow.CaptureRenderedFrame())
+            using (window.CaptureRenderedFrame())
+            {
+            }
+
+            Assert.Equal((1.0, 1.0), (deck.Swing, deck.Drop));
+            Assert.Equal(travel == 0 ? (play, 1.0, 0.0) : (0.0, 1.0, -travel), Pose(deck));
+            Assert.InRange(StylusOnRecord(deck), LeadInFrom, LeadInTo);
+            AssertLights(design, deck, ArmState.Lowered, spinning: true);
+            Assert.Equal(RecordStyle(expected), RecordStyle(record));
+            Assert.Equal((77.0, 77.0), (expected.RenderedAngle, record.RenderedAngle));
+            Assert.Equal(expected.GrooveImagePixels, record.GrooveImagePixels);
+
+            // Album accent parts follow Accent changes.
+            Assert.All(AccentParts[design], p => Assert.Equal(Color.Parse("#E86A3C"), Accent(Part(deck, p))));
+            deck.Accent = new SolidColorBrush(Color.Parse("#3CA0E8"));
+            Gui.Settle();
+            Assert.All(AccentParts[design], p => Assert.Equal(Color.Parse("#3CA0E8"), Accent(Part(deck, p))));
+
+            // Pause lifts the arm where it is; stop parks it home.
+            Set(deck, ArmState.OverLeadIn, spinning: false);
+            Assert.Equal((1.0, 0.0), (deck.Swing, deck.Drop));
+            AssertLights(design, deck, ArmState.OverLeadIn, spinning: false);
+            Set(deck, ArmState.Parked, spinning: false);
+            Assert.Equal((0.0, 0.0), (deck.Swing, deck.Drop));
+        }
+        finally
+        {
+            classicWindow.Close();
+            window.Close();
+        }
+
+        static void AssertLights(string design, KitDeckView deck, ArmState arm, bool spinning)
+        {
+            foreach (var (part, off, on, lit) in Lights[design])
+            {
+                Assert.Equal((arm, spinning, part, lit(arm, spinning) ? on : off), (arm, spinning, part, Math.Round(Part(deck, part).Opacity, 3)));
+            }
+        }
+
+        static Color Accent(Control part) => Assert.IsAssignableFrom<ISolidColorBrush>(part switch
+        {
+            Shape shape when shape.Stroke is not null => shape.Stroke,
+            Shape shape => shape.Fill,
+            DeckText text => text.Foreground,
+            Panel panel => panel.Children.OfType<Shape>().Select(s => s.Stroke ?? s.Fill).FirstOrDefault()
+                           ?? panel.Children.OfType<Border>().First().Background,
+            _ => null,
+        }).Color;
     }
 
     // ---- the record and the platter (#143) ---------------------------------------------------------------------
@@ -200,89 +288,6 @@ public sealed class DeckDesignTests
         => (v.DiscBrush, v.GrooveBrush, v.EdgeBrush, v.LabelFallbackBrush, v.LabelRimBrush, v.HoleBrush, v.HoleRimBrush,
             (v.SheenColor, v.LabelScale, v.HoleScale, v.GroovePitch, v.Width, v.Height, v.Opacity, v.Effect));
 
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void The_record_is_drawn_as_on_the_Classic_deck_same_style_size_and_grooves(string design)
-    {
-        var (classicWindow, classic) = ShowClassic();
-        var (window, deck) = Show(design);
-        using (classicWindow.CaptureRenderedFrame())
-        using (window.CaptureRenderedFrame())
-        {
-            // each record's images are drawn
-        }
-
-        var expected = Assert.IsType<VinylView>(classic.Record);
-        var record = Assert.IsType<VinylView>(deck.Record);
-        Assert.Equal(RecordStyle(expected), RecordStyle(record));
-        Assert.Equal(OnScreen(classicWindow, expected).Size, OnScreen(window, record).Size);
-        // It covers its platter as the studies' record does (980 of 1000 units), centred on it.
-        var platter = OnScreen(window, deck.GetVisualDescendants().OfType<Panel>().Single(p => p.Classes.Contains("platter")));
-        var box = OnScreen(window, record);
-        Assert.Equal(platter.Width * 0.98, box.Width, 3);
-        Assert.Equal(platter.Height * 0.98, box.Height, 3);
-        Assert.Equal(platter.Center.X, box.Center.X, 3);
-        Assert.Equal(platter.Center.Y, box.Center.Y, 3);
-        // Its grooves are as far apart on screen as the Classic deck's (2.4 px), not 2.4 deck units (0.96 px) and grey.
-        Assert.Equal(expected.GroovePitch * OnScreen(classicWindow, expected).Width / expected.Bounds.Width,
-            record.GroovePitch * OnScreen(window, record).Width / record.Bounds.Width, 6);
-        Assert.Equal(expected.GrooveImagePixels, record.GrooveImagePixels);
-        classicWindow.Close();
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void The_record_is_drawn_as_on_the_Classic_deck_playing_too(string design)
-    {
-        var (classicWindow, classic) = ShowClassic();
-        var (window, deck) = Show(design);
-        foreach (var d in new DeckView[] { classic, deck })
-        {
-            d.Arm = ArmState.Lowered;
-            d.IsSpinning = true;
-            d.Angle = 77;
-        }
-
-        Gui.FinishAnimations(Settled);
-        using (classicWindow.CaptureRenderedFrame())
-        using (window.CaptureRenderedFrame())
-        {
-        }
-
-        var expected = Assert.IsType<VinylView>(classic.Record);
-        var record = Assert.IsType<VinylView>(deck.Record);
-        Assert.Equal(RecordStyle(expected), RecordStyle(record)); // no other sheen, fade or blur while it turns
-        Assert.Equal((77.0, 77.0), (expected.RenderedAngle, record.RenderedAngle));
-        Assert.Equal(expected.GrooveImagePixels, record.GrooveImagePixels);
-        classicWindow.Close();
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void A_record_taken_off_the_platter_and_put_back_is_where_it_was_and_as_large(string design)
-    {
-        var (window, deck) = Show(design);
-        var record = Assert.IsType<VinylView>(deck.Record);
-        var before = OnScreen(window, record);
-
-        deck.IsEmpty = true;
-        Gui.Settle();
-        Assert.False(record.IsEffectivelyVisible);
-        Assert.Equal(before, OnScreen(window, record)); // where the scene lands its record, while this one is hidden
-        using (window.CaptureRenderedFrame())
-        {
-            // draws, and doesn't throw, with nothing on the platter
-        }
-
-        deck.IsEmpty = false;
-        Gui.Settle();
-        Assert.True(record.IsEffectivelyVisible);
-        Assert.Equal(before, OnScreen(window, record));
-        window.Close();
-    }
-
     public static TheoryData<string> DesignsAndClassic { get; } = [.. Kit.Keys, "classic"];
 
     /// <summary>
@@ -299,10 +304,7 @@ public sealed class DeckDesignTests
         deck.IsSpinning = true; // lit as it can be
         deck.Angle = 33;
         Gui.FinishAnimations(Settled);
-        using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Nothing was rendered.");
-        using var png = new MemoryStream();
-        frame.Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
-        using var bitmap = SKBitmap.Decode(png.ToArray());
+        using var bitmap = Snapshots.Capture(window);
         var scale = bitmap.Width / window.Bounds.Width;
 
         // Half-way across the ring the record leaves showing (the record is 98% of the platter on every deck).
@@ -320,75 +322,6 @@ public sealed class DeckDesignTests
                 Math.Max(Math.Abs(p.First.Green - p.Second.Green), Math.Abs(p.First.Blue - p.Second.Blue)))))
             .Where(j => j.Step > 8).ToList();
         Assert.True(jumps.Count == 0, $"the colour jumps round the rim at {string.Join(", ", jumps.Select(j => $"{j.Degree}° (by {j.Step})"))}");
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void The_lights_are_on_only_in_the_states_the_design_says(string design)
-    {
-        var (window, deck) = Show(design);
-        (ArmState Arm, bool Spinning)[] states =
-        [
-            (ArmState.Parked, false),
-            (ArmState.Parked, true), // the scene: the platter spins up before the arm swings over
-            (ArmState.OverLeadIn, true),
-            (ArmState.Lowered, true),
-            (ArmState.OverLeadIn, false), // paused
-        ];
-        foreach (var (arm, spinning) in states)
-        {
-            Set(deck, arm, spinning);
-            foreach (var (part, off, on, lit) in Lights[design])
-            {
-                Assert.Equal((arm, spinning, part, lit(arm, spinning) ? on : off), (arm, spinning, part, Math.Round(Part(deck, part).Opacity, 3)));
-            }
-        }
-
-        window.Close();
-    }
-
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void The_parts_that_take_the_album_colour_change_with_it(string design)
-    {
-        var (window, deck) = Show(design, "#E86A3C");
-        Set(deck, ArmState.Lowered, spinning: true);
-        Assert.All(AccentParts[design], p => Assert.Equal(Color.Parse("#E86A3C"), Accent(Part(deck, p))));
-
-        deck.Accent = new SolidColorBrush(Color.Parse("#3CA0E8"));
-        Gui.Settle();
-
-        Assert.All(AccentParts[design], p => Assert.Equal(Color.Parse("#3CA0E8"), Accent(Part(deck, p))));
-        window.Close();
-
-        static Color Accent(Control part) => Assert.IsAssignableFrom<ISolidColorBrush>(part switch
-        {
-            Shape shape when shape.Stroke is not null => shape.Stroke,
-            Shape shape => shape.Fill,
-            DeckText text => text.Foreground,
-            Panel panel => panel.Children.OfType<Shape>().Select(s => s.Stroke ?? s.Fill).FirstOrDefault()
-                           ?? panel.Children.OfType<Border>().First().Background,
-            _ => null,
-        }).Color;
-    }
-
-    [AvaloniaTheory]
-    [MemberData(nameof(Designs))]
-    public void The_engraving_is_drawn_in_the_designs_bundled_font_not_a_fallback(string design)
-    {
-        var (window, deck) = Show(design);
-        var texts = deck.GetVisualDescendants().OfType<DeckText>().ToList();
-        Assert.NotEmpty(texts);
-
-        foreach (var text in texts)
-        {
-            Assert.True(FontManager.Current.TryGetGlyphTypeface(text.Typeface, out var face), $"{text.Text}: no face for {text.FontFamily}");
-            // A weight's own file names itself "Inter Medium", "Barlow Semi Condensed SemiBold": the family, then the weight.
-            Assert.StartsWith(Font[design], face.FamilyName, StringComparison.Ordinal);
-            Assert.Equal((text.Text, text.FontWeight), (text.Text, face.Weight)); // the weight's own file, not a synthetic one
-        }
-
         window.Close();
     }
 

@@ -263,7 +263,11 @@ internal sealed class AppHarness : IAsyncDisposable
             if (Window is { IsVisible: true } window)
             {
                 window.Close();
-                await Gui.UntilAsync(() => !window.IsVisible, "the window closed");
+                Dispatcher.UIThread.RunJobs();
+                if (window.IsVisible)
+                {
+                    await Gui.UntilAsync(() => !window.IsVisible, "the window closed");
+                }
             }
 
             (Services?.Library as IDisposable)?.Dispose();

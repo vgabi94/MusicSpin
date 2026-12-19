@@ -50,9 +50,35 @@ internal static class UiTime
     /// <summary>Lets transitions run for <paramref name="by"/> without moving the app's clock.</summary>
     public static void AdvanceAnimations(TimeSpan by) => Step(by, static _ => { });
 
+    /// <summary>
+    /// Fast-forwards transitions to their settled end-state without rendering every 1/60 s software frame.
+    /// Stepping through a mid-animation point before jumping to <paramref name="by"/> ensures panels sliding into
+    /// view (e.g. virtualized drawers) render on-screen before settling and firing completion handlers.
+    /// </summary>
+    public static void FinishAnimations(TimeSpan by)
+    {
+        RenderOne(); // latch transitions started since the last frame
+        if (by > TimeSpan.Zero)
+        {
+            var mid = by > TimeSpan.FromMilliseconds(400)
+                ? TimeSpan.FromMilliseconds(200)
+                : TimeSpan.FromTicks(by.Ticks / 2);
+            if (mid > TimeSpan.Zero)
+            {
+                MoveAnimationClock(mid);
+                RenderOne();
+            }
+
+            MoveAnimationClock(by - mid);
+            RenderOne();
+        }
+
+        Gui.Settle();
+    }
+
     private static void Step(TimeSpan by, Action<TimeSpan> advance)
     {
-        Render(); // transitions started since the last frame start now, not a frame later
+        RenderOne(); // transitions started since the last frame start now, not a frame later
         var done = TimeSpan.Zero;
         while (done < by)
         {
@@ -60,8 +86,10 @@ internal static class UiTime
             done += step;
             advance(step);
             MoveAnimationClock(step);
-            Render();
+            RenderOne();
         }
+
+        Gui.Settle();
     }
 
     private static void MoveAnimationClock(TimeSpan by)
@@ -70,11 +98,13 @@ internal static class UiTime
         Elapsed.SetValue(clock, (long)Elapsed.GetValue(clock)! + (long)Math.Round(by.TotalSeconds * Stopwatch.Frequency));
     }
 
-    /// <summary>Renders a frame at the animation clock's time, and runs the UI work and dispatcher timers due.</summary>
-    private static void Render()
+    /// <summary>Renders a single frame at the animation clock's time and runs queued UI work.</summary>
+    private static void RenderOne()
     {
         s_scheduleRender?.Invoke();
-        Gui.Settle();
+        Gui.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Gui.RunJobs();
     }
 
     private static FieldInfo Field(Type type, string name)

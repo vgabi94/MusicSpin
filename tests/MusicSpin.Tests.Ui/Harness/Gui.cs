@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -10,6 +11,12 @@ namespace MusicSpin.Tests.Ui.Harness;
 /// <summary>Waiting, finding and clicking in a headless window.</summary>
 internal static class Gui
 {
+    private static readonly Func<Dispatcher, DispatcherPriority, bool> s_hasJobs =
+        (Func<Dispatcher, DispatcherPriority, bool>)Delegate.CreateDelegate(
+            typeof(Func<Dispatcher, DispatcherPriority, bool>),
+            typeof(Dispatcher).GetMethod("HasJobsWithPriority", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, [typeof(DispatcherPriority)])
+            ?? throw new MissingMethodException(nameof(Dispatcher), "HasJobsWithPriority"));
+
     /// <summary>
     /// Runs queued UI work, the dispatcher timers due, and lays out and renders (no time passes). It ends on a render:
     /// hit testing reads the last rendered frame, not the layout, so work that ran after the frame (posted while
@@ -19,8 +26,11 @@ internal static class Gui
     {
         RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        RunJobs();
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        if (s_hasJobs(Dispatcher.UIThread, DispatcherPriority.SystemIdle))
+        {
+            RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
     }
 
     /// <summary>
@@ -38,7 +48,7 @@ internal static class Gui
     /// moves it; see <see cref="UiTime"/>). Most transitions take at most 0.5 s at Motion Smooth; the shelf's and the
     /// crate's take up to 1.1 s, so their tests pass a longer <paramref name="longest"/>.
     /// </summary>
-    public static void FinishAnimations(int longest = 600) => UiTime.AdvanceAnimations(TimeSpan.FromMilliseconds(longest));
+    public static void FinishAnimations(int longest = 600) => UiTime.FinishAnimations(TimeSpan.FromMilliseconds(longest));
 
     /// <summary>
     /// Waits (in real time: the player and the library work on their own threads) until <paramref name="condition"/>
@@ -47,12 +57,27 @@ internal static class Gui
     public static async Task UntilAsync(Func<bool> condition, string what, int timeoutMs = 10_000)
     {
         var deadline = Environment.TickCount64 + timeoutMs;
+        var spins = 0;
         while (true)
         {
-            Settle();
+            RunJobs();
             if (condition())
             {
+                Settle();
                 return;
+            }
+
+            // Most waits are for background IPC or library threads rather than layout, so avoid rendering twice
+            // on every poll iteration while still pumping a render tick early for layout-dependent conditions.
+            if (spins is 1 or 4 || (spins > 4 && spins % 16 == 0))
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                RunJobs();
+                if (condition())
+                {
+                    Settle();
+                    return;
+                }
             }
 
             if (Environment.TickCount64 > deadline)
@@ -60,7 +85,14 @@ internal static class Gui
                 throw new TimeoutException($"Timed out waiting for {what}.");
             }
 
-            await Task.Delay(10, TestContext.Current.CancellationToken);
+            if (spins++ < 3)
+            {
+                await Task.Yield();
+            }
+            else
+            {
+                await Task.Delay(1, TestContext.Current.CancellationToken);
+            }
         }
     }
 
