@@ -96,7 +96,7 @@ public sealed class ScrollBarTests
         var window = app.Window;
         var albums = app.ViewModel.AlbumsPage;
 
-        foreach (var (view, grouping) in new[] { (AlbumsView.Cards, AlbumGrouping.None), (AlbumsView.Shelf, AlbumGrouping.None), (AlbumsView.Crate, AlbumGrouping.Genre) })
+        foreach (var (view, grouping) in new[] { (AlbumsView.Cards, AlbumGrouping.None), (AlbumsView.Shelf, AlbumGrouping.None) })
         {
             albums.Grouping = grouping;
             albums.ViewChoice = albums.ChoiceOf(view);

@@ -4,7 +4,7 @@ using MusicSpin.App.Theming;
 
 namespace MusicSpin.Tests.Ui;
 
-/// <summary>The shelf's slots and the 3D projection behind the shelf and the crates.</summary>
+/// <summary>The shelf's slots and the 3D projection behind the shelf.</summary>
 public sealed class ShelfGeometryTests
 {
     private const double Size = 170;

@@ -20,9 +20,6 @@ namespace MusicSpin.Tests.Ui;
 /// </summary>
 public sealed class GroupRadioTests
 {
-    /// <summary>An artist whose name doesn't fit a crate's label, with one album.</summary>
-    private const string LongArtist = "The Quiet Orchard Collective of the Far North";
-
     private static async Task<AppHarness> OpenAsync(AlbumGrouping grouping = AlbumGrouping.Artist, AppTheme theme = AppTheme.Dark,
         Action<StubLibrary>? library = null, AppSettings? settings = null)
     {
@@ -36,12 +33,6 @@ public sealed class GroupRadioTests
         app.ViewModel.AlbumsPage.Grouping = grouping;
         Gui.Settle();
         return app;
-    }
-
-    private static void AddLongArtist(StubLibrary library)
-    {
-        library.Albums.Add(new AlbumSummary("a11", "Orchard Songs", LongArtist, 2001, "Folk", "FLAC", "16/44.1", 1, 200, false));
-        library.Tracks.Add(new TrackSummary("a11-1", "/music/Orchard Songs/1.flac", "Apple Tree", LongArtist, "Orchard Songs", "a11", 1, "Folk", 200, "FLAC", false));
     }
 
     /// <summary>The header of group <paramref name="key"/>, scrolled to (the lists make only the rows in view).</summary>
@@ -265,46 +256,6 @@ public sealed class GroupRadioTests
         await Gui.UntilAsync(() => app.ViewModel.Banner == "None of the 6 queued file(s) could be played.", "the notice");
     }
 
-    // ---- crate labels (#41, #23) -------------------------------------------------------------------------------
-
-    [AvaloniaFact]
-    public async Task On_a_crates_label_Play_and_Radio_are_icons_together_at_its_right_end()
-    {
-        await using var app = await OpenAsync(AlbumGrouping.Artist);
-        app.ViewModel.AlbumsPage.ViewChoice = AlbumsPageViewModel.CrateView;
-        Gui.Settle();
-        var crate = Gui.All<Panel>(app.Window).First(p => p.Classes.Contains("crate") && p.DataContext is CrateViewModel { Name: "Elena Varga" });
-        var box = crate.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("crateBox"));
-        var (play, radio) = (In(crate, "GroupPlay"), In(crate, "GroupRadio"));
-
-        Assert.All(new[] { play, radio }, b => Assert.False(b.GetVisualDescendants().OfType<TextBlock>().Single().IsVisible));
-        Assert.True(Right(app.Window, play) <= Left(app.Window, radio), "Play before Radio");
-        Assert.True(Right(app.Window, radio) < Right(app.Window, box) && Right(app.Window, box) - Right(app.Window, radio) < 12, "at the box's end");
-        Assert.True(Left(app.Window, play) > (Left(app.Window, box) + Right(app.Window, box)) / 2, "on the right half");
-
-        Assert.Equal(["Prelude", "Allemande", "Courante", "Sinfonia", "Sarabande", "Gigue"], await PlayAsync(app, play));
-        Click(app, radio);
-        await Gui.UntilAsync(() => app.Scripted!.Count("radio") == 1, "the station sent");
-        Assert.Equal(["Elena Varga"], app.Scripted!.Sent("radio")[0].GetProperty("filter").GetProperty("artists").EnumerateArray().Select(a => a.GetString()));
-    }
-
-    [AvaloniaFact]
-    public async Task A_long_name_on_a_crates_label_is_cut_and_its_count_stays_clear_of_the_icons()
-    {
-        await using var app = await OpenAsync(AlbumGrouping.Artist, library: AddLongArtist);
-        app.ViewModel.AlbumsPage.ViewChoice = AlbumsPageViewModel.CrateView;
-        Gui.Settle();
-        var crate = Gui.All<Panel>(app.Window).First(p => p.Classes.Contains("crate") && p.DataContext is CrateViewModel { Name: LongArtist });
-        var name = crate.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("name"));
-        var count = crate.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("count"));
-
-        Assert.Contains(name.TextLayout.TextLines, line => line.HasCollapsed);
-        Assert.Equal(" · 1", count.Text);
-        Assert.Equal(count.DesiredSize.Width, count.Bounds.Width, 0.5); // whole
-        Assert.Equal(Right(app.Window, name), Left(app.Window, count), 0.5);
-        Assert.True(Right(app.Window, count) < Left(app.Window, In(crate, "GroupPlay")), "the count stops before the icons");
-    }
-
     // ---- Radio (#23) -------------------------------------------------------------------------------------------
 
     [AvaloniaFact]
@@ -519,17 +470,10 @@ public sealed class GroupRadioTests
     [AvaloniaTheory]
     [InlineData(AppTheme.Dark)]
     [InlineData(AppTheme.Light)]
-    public async Task Snapshot_of_a_group_header_and_a_crate_label_with_both_buttons(AppTheme theme)
+    public async Task Snapshot_of_a_group_header_with_both_buttons(AppTheme theme)
     {
         await using var app = await OpenAsync(AlbumGrouping.Genre, theme);
         Snapshots.Match(app.Window, Header(app, "Ambient"), $"group-header-{theme.ToString().ToLowerInvariant()}");
-
-        app.ViewModel.AlbumsPage.ViewChoice = AlbumsPageViewModel.CrateView;
-        Gui.Settle();
-        var crate = Gui.All<Panel>(app.Window).First(p => p.Classes.Contains("crate") && p.DataContext is CrateViewModel { Name: "Ambient" });
-        // The crate's whole cell (it is drawn scaled down, so the box's own bounds aren't where it shows).
-        Snapshots.Match(app.Window, crate.GetVisualAncestors().OfType<Viewbox>().First(v => v.Classes.Contains("crateCell")),
-            $"crate-label-{theme.ToString().ToLowerInvariant()}");
     }
 
     [AvaloniaTheory]

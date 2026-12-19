@@ -150,7 +150,7 @@ public sealed class CardArtTests
     }
 
     [AvaloniaFact]
-    public async Task Switching_from_the_shelf_to_Cards_or_Crate_stops_the_record_upright_and_back_to_the_shelf_turns_it_from_the_clock()
+    public async Task Switching_from_the_shelf_to_Cards_stops_the_record_upright_and_back_to_the_shelf_turns_it_from_the_clock()
     {
         await using var app = await OpenAsync();
         await PlayAsync(app);
@@ -158,15 +158,12 @@ public sealed class CardArtTests
         Spin(app, 30);
         Assert.NotEqual(0, Item(app).DiscAngle);
 
-        foreach (var still in new[] { AlbumsView.Cards, AlbumsView.Crate })
-        {
-            Show(app, still);
-            var turns = CountTurns(Item(app));
-            Spin(app, 10);
-            Assert.Equal((0d, 0), (Item(app).DiscAngle, turns()));
-            Show(app, AlbumsView.Shelf);
-            Assert.Equal(app.ViewModel.SpinClock.Angle, Item(app).DiscAngle); // where the clock is, not where it stopped
-        }
+        Show(app, AlbumsView.Cards);
+        var turns = CountTurns(Item(app));
+        Spin(app, 10);
+        Assert.Equal((0d, 0), (Item(app).DiscAngle, turns()));
+        Show(app, AlbumsView.Shelf);
+        Assert.Equal(app.ViewModel.SpinClock.Angle, Item(app).DiscAngle); // where the clock is, not where it stopped
 
         Show(app, AlbumsView.Cards);
         Gui.FinishAnimations(Settled);
@@ -180,7 +177,7 @@ public sealed class CardArtTests
     {
         await using var app = await OpenAsync();
         var page = app.ViewModel.AlbumsPage;
-        foreach (var view in new[] { AlbumsView.Shelf, AlbumsView.Crate, AlbumsView.Cards })
+        foreach (var view in new[] { AlbumsView.Shelf, AlbumsView.Cards })
         {
             Show(app, view); // nothing loaded: nothing to turn
             Spin(app, 5);

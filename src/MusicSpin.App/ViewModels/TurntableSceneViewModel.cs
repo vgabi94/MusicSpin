@@ -15,7 +15,7 @@ namespace MusicSpin.App.ViewModels;
 /// <summary>Where the scene starts and lands, on screen (the window answers; rectangles in window coordinates).</summary>
 public interface IScenePlaces
 {
-    /// <summary>The album's sleeve on the albums page (a card, a shelf sleeve or a crate record); null when it isn't on screen.</summary>
+    /// <summary>The album's sleeve on the albums page (a card or a shelf sleeve); null when it isn't on screen.</summary>
     Rect? Source(string albumId);
 
     /// <summary>The record on the deck, with Now Playing in place (invisible while the scene starts).</summary>

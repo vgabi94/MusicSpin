@@ -3,10 +3,10 @@ using Avalonia;
 namespace MusicSpin.App.Controls;
 
 /// <summary>
-/// CSS 3D transforms for flat things (sleeves, crate records): a 4×4 matrix in CSS's conventions (column vectors, y
+/// CSS 3D transforms for flat things (shelf sleeves): a 4×4 matrix in CSS's conventions (column vectors, y
 /// down, z toward the viewer), built from the same functions the mockup uses, then reduced to the projective 2D
 /// <see cref="Matrix"/> Avalonia draws with. Avalonia's Rotate3DTransform puts the eye at the element's centre; the
-/// mockup's perspective-origin needs it elsewhere (a sleeve's bottom edge, high above a crate), hence this.
+/// mockup's perspective-origin needs it elsewhere (a sleeve's bottom edge), hence this.
 /// </summary>
 public readonly record struct Projection(
     double M00, double M01, double M02, double M03,

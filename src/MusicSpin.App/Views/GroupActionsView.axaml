@@ -1,7 +1,6 @@
 <!--
   An artist's or a genre's Play and Radio (mockup: .group-acts, .group-play, .radio-btn): pills after a group header's
-  name, or icons only on a grouped crate's label (Styles/Radio.axaml). Radio reads "On air" in the accent while the
-  group's station plays, and its waves pulse.
+  name (Styles/Radio.axaml). Radio reads "On air" in the accent while the group's station plays, and its waves pulse.
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"

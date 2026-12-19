@@ -148,8 +148,7 @@
     <!--
       Radio (#41, #23, #24). A group's Play and Radio pills (mockup: .group-acts, .radio-btn, .group-play): 6 apart,
       padded 3 10 3 8, in 11.8 type, with a 15 icon 5 from the label. The mockup's icons are lines 2 wide in a 24 box,
-      so 1.25 at 15. On a grouped crate's label they are icons only, laid out at the crate's full size (÷ .62): padded 6,
-      2 apart, 8 in from the box's end. The waves fade to 25% as they pulse (@keyframes onair).
+      so 1.25 at 15. The waves fade to 25% as they pulse (@keyframes onair).
     -->
     <sys:Double x:Key="GroupActsGap">6</sys:Double>
     <Thickness x:Key="GroupActPadding">8,3,10,3</Thickness>
@@ -161,11 +160,6 @@
     <Rect x:Key="RadioViewBox">0,0,24,24</Rect>
     <Rect x:Key="GroupPlayViewBox">0,0,24,24</Rect>
     <sys:Double x:Key="OnAirWaveDimOpacity">0.25</sys:Double>
-    <Thickness x:Key="CrateActPadding">9.7</Thickness>
-    <sys:Double x:Key="CrateActIconSize">24.2</sys:Double>
-    <sys:Double x:Key="CrateActStroke">2</sys:Double>
-    <sys:Double x:Key="CrateActsGap">3.2</sys:Double>
-    <Thickness x:Key="CrateActsMargin">0,0,12.9,0</Thickness>
     <!-- The player bar's RADIO pill (mockup: .onair): 8 before the title, padded 1 7 1 5, 10 bold capitals 0.06em apart, a 12 icon 4 from them. -->
     <Thickness x:Key="OnAirPillMargin">0,0,8,0</Thickness>
     <Thickness x:Key="OnAirPillPadding">5,1,7,1</Thickness>
@@ -288,57 +282,9 @@
     -->
     <Thickness x:Key="ShelfCacheFrame">-16</Thickness>
 
-    <!--
-      The crate (mockup: .crate-wrap, .crate, .crate-stage, .crate-box, .crate-side). One crate is laid out at full
-      size: records 300 square standing 70 above the crate's bottom, in a box 380 x 100 that is 40 above it; it fills
-      the view, at least 470 high. Grouped, each crate is that same layout (CrateGroupedWidth x CrateGroupedHeight)
-      scaled by .62 into a cell at least 250 wide and 279 high (450 x .62); its label's 11 px and the 72 px left for
-      the group's icons are divided by .62 to stay that size. The side panel is 280 wide, 30 from the crates.
-    -->
-    <sys:Double x:Key="CrateRecordSize">300</sys:Double>
-    <!-- The widest a crate shows a record's cover: the front one leaning out at you (Views/Pages/AlbumsPage.axaml.cs decodes covers for it). -->
-    <sys:Double x:Key="CrateCoverMost">330</sys:Double>
-    <Thickness x:Key="CrateRecordMargin">0,0,0,70</Thickness>
-    <sys:Double x:Key="CrateBoxWidth">380</sys:Double>
-    <sys:Double x:Key="CrateBoxHeight">100</sys:Double>
-    <Thickness x:Key="CrateBoxMargin">0,0,0,40</Thickness>
-    <CornerRadius x:Key="CrateBoxRadius">6</CornerRadius>
-    <sys:Double x:Key="CrateMinHeight">470</sys:Double>
-    <sys:Double x:Key="CrateLabelFontSize">11</sys:Double>
-    <sys:Double x:Key="CrateLabelLetterSpacing">4.4</sys:Double>
-    <sys:Double x:Key="CrateGroupedWidth">404</sys:Double>
-    <sys:Double x:Key="CrateGroupedHeight">450</sys:Double>
-    <sys:Double x:Key="CrateCellMinWidth">250</sys:Double>
-    <sys:Double x:Key="CrateCellHeight">279</sys:Double>
-    <sys:Double x:Key="CrateCellColumnGap">12</sys:Double>
-    <sys:Double x:Key="CrateCellRowGap">4</sys:Double>
-    <sys:Double x:Key="CrateGroupLabelFontSize">17.7</sys:Double>
-    <sys:Double x:Key="CrateGroupLabelLetterSpacing">2.1</sys:Double>
-    <Thickness x:Key="CrateGroupLabelPadding">24,0,116,0</Thickness>
-    <sys:Double x:Key="CrateSideWidth">280</sys:Double>
-    <sys:Double x:Key="CrateSideGap">30</sys:Double>
-    <Thickness x:Key="CrateSideMargin">0,8,28,40</Thickness>
-    <Thickness x:Key="CrateSideGroupedMargin">0,48,28,40</Thickness>
-    <!-- The crates take the view's padding (ViewPadding) on their side; the side panel on its own. -->
-    <Thickness x:Key="SoleCrateMargin">28,8,0,40</Thickness>
-    <Thickness x:Key="CrateScrollPadding">28,8,0,40</Thickness>
-    <CornerRadius x:Key="CrateCoverRadius">3</CornerRadius>
-    <!-- A record's hover light (mockup: .crate .rec:hover::after, opacity .07). -->
-    <sys:Double x:Key="CrateRecordHoverOpacity">0.07</sys:Double>
-    <sys:Double x:Key="CrateTitleFontSize">26</sys:Double>
-    <Thickness x:Key="CrateTitleMargin">0,0,0,4</Thickness>
-    <Thickness x:Key="CrateArtistMargin">0,0,0,16</Thickness>
-    <Thickness x:Key="CrateChipsMargin">0,0,0,18</Thickness>
-    <sys:Double x:Key="CrateButtonsGap">6</sys:Double>
-
-    <!-- The kicker above a title (mockup: .np-kicker) and the format chips (.np-tech span). -->
+    <!-- The kicker above a title (mockup: .np-kicker). -->
     <sys:Double x:Key="KickerFontSize">11</sys:Double>
     <sys:Double x:Key="KickerLetterSpacing">1.1</sys:Double>
-    <sys:Double x:Key="ChipGap">8</sys:Double>
-    <sys:Double x:Key="ChipFontSize">11.5</sys:Double>
-    <Thickness x:Key="ChipPadding">8,3</Thickness>
-    <CornerRadius x:Key="ChipRadius">999</CornerRadius>
-    <Thickness x:Key="ChipBorderThickness">1</Thickness>
     <!-- A big round-ended button (mockup: .btn, padding 9px 18px, radius 999px). -->
     <Thickness x:Key="PillButtonPadding">18,9</Thickness>
     <CornerRadius x:Key="PillButtonRadius">999</CornerRadius>

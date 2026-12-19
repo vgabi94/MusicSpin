@@ -107,7 +107,7 @@ src/MusicSpin.App/
 │                          layers (Settings, Now Playing, the queue drawer and its name form, the menu),
 │                          LibraryItemActions (right-click and drag of albums and tracks), PlaylistActions (the
 │                          sidebar's playlists, Add to playlist ›), Favorites (the hearts), pages (Albums, Tracks,
-│                          playlists, Favorites, Radio), Crate (a crate and its records), LibraryOrder (sort and
+│                          playlists, Favorites, Radio), LibraryOrder (sort and
 │                          grouping), GroupActions (a group's Play and Radio), Radio (the station on air) and the
 │                          turntable scene
 ├── Views/                 MainWindow, SplashWindow, TitleBar, SidebarView, PlayerBar, SettingsDialog, NowPlayingView, SceneView,
@@ -118,8 +118,8 @@ src/MusicSpin.App/
 ├── Controls/              Icon, CoverView (sleeve or placeholder), VinylView (record with a still reflection),
 │                          ScrubBar (the position, volume and Settings sliders), SpectrumView, Marquee (a long text
 │                          scrolling to its end and back), TypedBox, LoadingBar (the splash screen's loading bar),
-│                          TrimFirstPanel (a text that trims before the badge after it), ShelfSleeve and CrateRecord
-│                          (the shelf's and the crates' 3D, drawn with Projection: CSS-style 4×4 transforms), DeckView
+│                          TrimFirstPanel (a text that trims before the badge after it), ShelfSleeve
+│                          (the shelf's 3D, drawn with Projection: CSS-style 4×4 transforms), DeckView
 │                          (a turntable design's deck; ClassicDeckView, PlatterView; KitDeckView for the studies'
 │                          designs, with DeckText, DeckPreview and BackdropView), DeckHost (builds and scales the chosen
 │                          design's deck), SlidePanel (Now Playing's slide or fade, the queue drawer's
@@ -132,7 +132,7 @@ src/MusicSpin.App/
 └── Styles/                Tokens (colours per theme), Metrics, Motion, Fonts, Controls (control themes: plain
                            button, ScrubBar, scroll bars, TypedBox, segmented control, cards), Window,
                            Base, TitleBar, Sidebar, Content (toolbar, group headers, the menu), Lists (track rows),
-                           Cards, Shelf, Crate, PlayerBar, NowPlaying (and the Classic deck), Queue (the drawer and
+                           Cards, Shelf, PlayerBar, NowPlaying (and the Classic deck), Queue (the drawer and
                            the drag ghost), Dialogs (and Settings), Splash, Artwork, Radio (group buttons, on air, the Radio
                            page), Decks (the turntable designs from the deck studies)
 ```
@@ -198,7 +198,7 @@ src/MusicSpin.App/
   `AlbumArt` holds its cover while something watches it (its `PropertyChanged` handlers are the bindings of the items
   shown) and lets go when the last one goes, so the view models of thousands of albums pin no pixels; a row asks for
   its cover only when it is first shown, and lists are virtualized. The albums page reports the most pixels it shows a
-  cover at (a card's width, a crate's front record: `CrateCoverMost`, times the screen's scaling), and Now Playing's
+  cover at (the larger of a card's width and `ShelfSleeveSize`, times the screen's scaling), and Now Playing's
   deck the pixels across its platter (`DeckHost.CoverPixels`), so a 2048-pixel cover isn't decoded for a label 140
   across; both only grow, so a smaller window decodes nothing again. Now Playing, the turntable scene and the player
   bar each hold the one cover they show and let go of the one it replaces once the new one shows. A drag's ghost
@@ -226,28 +226,21 @@ src/MusicSpin.App/
   art (wider on the loaded card, whose cover and record reach further) makes the image start on a whole pixel, so it
   looks the same as drawn live; `CardArt` takes no pointer itself, so the frame never takes clicks meant for the card
   beside it.
-- **Shelf and crates.** Avalonia's `Rotate3DTransform` keeps the eye at the element's centre; the mockup puts it at a
-  sleeve's bottom edge (so sleeves stand flat on the board) and high above a crate. So `ShelfSleeve` and `CrateRecord`
-  build the mockup's CSS transforms as 4×4 matrices (`Projection`) and draw with their 2D projective part. A sleeve's
+- **Shelf.** Avalonia's `Rotate3DTransform` keeps the eye at the element's centre; the mockup puts it at a
+  sleeve's bottom edge (so sleeves stand flat on the board). So `ShelfSleeve`
+  builds the mockup's CSS transforms as 4×4 matrices (`Projection`) and draws with their 2D projective part. A sleeve's
   slot is flat and takes the pointer; only what is drawn in it turns, so hovering never flickers. The view reports how
   many sleeves fit a board (`ShelfGeometry.PerBoard`, leaving room for a hovered and a playing one) at the current tilt;
   the boards are re-cut when that changes, and tilt and depth otherwise only change the transforms. A hovered slot
   widens, so the sleeves after it move along the row while it turns: a sleeve at rest draws through a `BitmapCache` (an
   image made once, inside a transparent frame so it starts on a whole pixel and looks the same as drawn live), so moving
   it copies that image instead of resampling its cover through the projection. A turning sleeve, or one whose record is
-  out, draws live; a record in its sleeve isn't drawn. A crate record's
-  place from the front is a number its transition animates, and its pose (lean, distance, darkening) follows from it;
-  only the records near the front are made. Grouped crates are the full-size crate scaled down whole (a `Viewbox`). The
-  wheel flips a crate once its turns add up to half a notch, at most every 180 ms on the app's clock, and past either
-  end it leaves the wheel to the page; the arrow keys are window key bindings, so a focused text box or slider keeps
-  them. Crate is hidden for now: the view switch lists only Cards and Shelf (`AlbumsPageViewModel.Views`), and the crate
-  view is reached through `AlbumsPageViewModel.CrateView`, which its tests use. Adding it back to `Views` offers it
-  again.
+  out, draws live; a record in its sleeve isn't drawn.
 - **The menu.** The Sort and Group dropdowns, the ＋ buttons and right-clicks fill one `MenuViewModel` (a layer, so Esc
   closes it) with entries. The window places it under the button that opened it, or with its corner at the pointer for
   a right-click, always 8 px inside the window (`MenuPlacement`). A press anywhere else, a scroll (not the queue drawer's) and
   the window losing the focus close it. What a right-click acts on is the nearest control marked with `QueueSource.Item`: an album (a
-  card, a sleeve, a crate record), a Tracks page album header, a track row or a Now Playing track.
+  card or a sleeve), a Tracks page album header, a track row or a Now Playing track.
   `LibraryItemActions` turns it into Play (as clicking it would), Play next, Add to queue and Add to playlist › (a
   submenu shown in the menu's place: the playlists, then New playlist…); a track also gets Add to (or Remove from)
   favorites. `PlaylistActions` makes a sidebar playlist's menu: Play, Rename, Delete… (which asks first, in the
@@ -360,7 +353,7 @@ src/MusicSpin.App/
   laid out like a playlist (no rename, delete or ✕); its Radio button starts a favorites station and, while that is on
   air, reads On air and opens the Radio page. Favorites whose files left the library are counted in a line under the
   title, which links to `music-spin favorites --missing` in the docs.
-- **Groups and radio.** An artist's or a genre's header (Cards, Shelf, Tracks by genre) and a grouped crate's label get
+- **Groups and radio.** An artist's or a genre's header (Cards, Shelf, Tracks by genre) gets
   `GroupActionsViewModel`'s Play and Radio. Play reads the group's albums in one query (`MusicLibrary.AlbumsQueue`; on
   the Tracks page, the rows shown) and sends one `queue.set` without a start entry, so the player's shuffle, when on,
   orders the whole queue; like every `queue.set` it ends radio. Radio starts the group's station. The app speaks of a
@@ -513,7 +506,7 @@ src/MusicSpin.App/
   and theme) instead of live 1320 × 1080 `KitDeckView` instances, and `Border.dialog` draws through `DialogMotionCache`
   (`Animate.Cache`) while `DialogInAnimation` runs so its 60 px `BoxShadow` rasterizes once rather than re-blurring on
   every animation frame (#234).
-- **Turntable scene.** Choosing an album on the albums page (a card, a shelf sleeve, a crate record) carries its record
+- **Turntable scene.** Choosing an album on the albums page (a card or a shelf sleeve) carries its record
   onto the deck before it plays (`TurntableSceneViewModel`, the mockup's `playOnTurntable`). Tracks, album metadata,
   cover and accent colour are prefetched before flight so Now Playing and the accent are ready before the fade-in with
   no mid-flight reloads; the album is loaded paused

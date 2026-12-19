@@ -1,8 +1,7 @@
 <!--
-  Albums as Cards (mockup: renderGrid), on a Shelf (renderShelf) or in Crates (renderCrate). Cards and Shelf are rows
-  under group headers, virtualized row by row: the view reports how many cards or sleeves fit across
-  (AlbumsPage.axaml.cs) and the view model cuts the rows to that. Crate is one crate filling the view, or a grid of
-  smaller ones when grouped, with the side panel for the active crate's front record.
+  Albums as Cards (mockup: renderGrid) or on a Shelf (renderShelf). Cards and Shelf are rows under group headers,
+  virtualized row by row: the view reports how many cards or sleeves fit across (AlbumsPage.axaml.cs) and the view model
+  cuts the rows to that.
 -->
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -13,215 +12,113 @@
              x:Class="MusicSpin.App.Views.Pages.AlbumsPage"
              x:DataType="vm:AlbumsPageViewModel">
     <UserControl.DataTemplates>
-        <!-- An artist's or a genre's Play and Radio, on its header or its crate's label (#41, #23). -->
+        <!-- An artist's or a genre's Play and Radio on its header (#41, #23). -->
         <DataTemplate DataType="vm:GroupActionsViewModel">
             <views:GroupActionsView />
         </DataTemplate>
-        <!--
-          A crate (mockup: .crate): its records front to back, and the box they stand in with its label. A grouped crate's
-          Play and Radio sit over the box's right end (the box itself lets clicks through to the records behind it).
-        -->
-        <DataTemplate DataType="vm:CrateViewModel">
-            <Panel Classes="crate" Classes.active="{Binding IsActive}" PointerWheelChanged="OnCrateWheel">
-                <ItemsControl Classes="crateStage" ItemsSource="{Binding Records}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <Panel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="vm:CrateRecordViewModel">
-                            <Button Classes="crateRecord"
-                                    controls:QueueSource.Item="{Binding}"
-                                    IsHitTestVisible="{Binding IsShown}"
-                                    Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).OpenRecordCommand}"
-                                    CommandParameter="{Binding}"
-                                    AutomationProperties.Name="{Binding Album.Name}">
-                                <controls:CrateRecord controls:SceneSource.AlbumId="{Binding Album.Album.Id}"
-                                                      Position="{Binding Position}"
-                                                      Source="{Binding Album.Art.Cover}"
-                                                      Title="{Binding Album.Title}"
-                                                      Artist="{Binding Album.Artist}" />
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <!-- A long group name trims; its count stays (mockup: .crate-box .nm). -->
-                <Border Classes="crateBox">
-                    <controls:TrimFirstPanel>
-                        <TextBlock Classes="name"
-                                   Text="{Binding Name, Converter={x:Static theming:TextConverters.Upper}}"
-                                   IsVisible="{Binding Name, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                        <TextBlock Classes="count" Text="{Binding Label, Converter={x:Static theming:TextConverters.Upper}}" />
-                    </controls:TrimFirstPanel>
-                </Border>
-                <Panel Classes="crateActs" IsVisible="{Binding Actions, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <ContentControl Content="{Binding Actions}" />
-                </Panel>
-            </Panel>
-        </DataTemplate>
     </UserControl.DataTemplates>
 
-    <Panel>
-        <ScrollViewer Name="Scroller" Classes="view" IsVisible="{Binding !IsCrate}">
-            <controls:RowsControl Name="AlbumGrid" Classes="cards" Classes.shelf="{Binding IsShelf}" ItemsSource="{Binding Rows}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <VirtualizingStackPanel />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.DataTemplates>
-                    <!-- The name, then an artist's or a genre's Play and Radio (#41, #23). -->
-                    <DataTemplate DataType="vm:GroupHeaderViewModel">
-                        <Grid Classes="groupHeader" Classes.first="{Binding IsFirst}" ColumnDefinitions="Auto,*">
-                            <TextBlock Text="{Binding Text, Converter={x:Static theming:TextConverters.Upper}}" />
-                            <ContentControl Grid.Column="1" Content="{Binding Actions}" />
-                        </Grid>
-                    </DataTemplate>
-                    <DataTemplate DataType="vm:AlbumCardRowViewModel">
-                        <!-- Recycled as the page scrolls, the row keeps its cards and gives them the new albums (controls:SlotRow). -->
-                        <controls:SlotRow Classes="cardRow" Classes.first="{Binding IsFirst}" Items="{Binding Albums}">
+    <ScrollViewer Name="Scroller" Classes="view">
+        <controls:RowsControl Name="AlbumGrid" Classes="cards" Classes.shelf="{Binding IsShelf}" ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.DataTemplates>
+                <!-- The name, then an artist's or a genre's Play and Radio (#41, #23). -->
+                <DataTemplate DataType="vm:GroupHeaderViewModel">
+                    <Grid Classes="groupHeader" Classes.first="{Binding IsFirst}" ColumnDefinitions="Auto,*">
+                        <TextBlock Text="{Binding Text, Converter={x:Static theming:TextConverters.Upper}}" />
+                        <ContentControl Grid.Column="1" Content="{Binding Actions}" />
+                    </Grid>
+                </DataTemplate>
+                <DataTemplate DataType="vm:AlbumCardRowViewModel">
+                    <!-- Recycled as the page scrolls, the row keeps its cards and gives them the new albums (controls:SlotRow). -->
+                    <controls:SlotRow Classes="cardRow" Classes.first="{Binding IsFirst}" Items="{Binding Albums}">
+                        <controls:SlotRow.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Classes="cardRow" Rows="1" Columns="{Binding Columns}" />
+                            </ItemsPanelTemplate>
+                        </controls:SlotRow.ItemsPanel>
+                        <controls:SlotRow.ItemTemplate>
+                            <DataTemplate DataType="vm:AlbumItemViewModel">
+                                <Button Classes="card"
+                                        controls:QueueSource.Item="{Binding}"
+                                        Classes.playing="{Binding IsPlaying}"
+                                        Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).OpenAlbumCommand}"
+                                        CommandParameter="{Binding}"
+                                        AutomationProperties.Name="{Binding Title}">
+                                    <StackPanel>
+                                        <Panel>
+                                            <!-- Drawn from an image while still (Styles/Cards.axaml). -->
+                                            <controls:CardArt>
+                                                <Panel Classes="cardArt" controls:SceneSource.AlbumId="{Binding Album.Id}">
+                                                    <controls:VinylView Label="{Binding Art.Cover}" Angle="{Binding DiscAngle}" />
+                                                    <controls:CoverView Source="{Binding Art.Cover}" Title="{Binding Title}" Artist="{Binding Artist}" />
+                                                </Panel>
+                                            </controls:CardArt>
+                                            <Button Classes="playFab"
+                                                    Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).TogglePlayAlbumCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="Play/pause"
+                                                    AutomationProperties.Name="Play or pause">
+                                                <Panel>
+                                                    <Border Classes="fabShadow" />
+                                                    <Border Classes="fab">
+                                                        <Panel>
+                                                            <controls:Icon Data="{StaticResource Play}" IsVisible="{Binding !ShowsPause}" />
+                                                            <controls:Icon Data="{StaticResource Pause}" IsVisible="{Binding ShowsPause}" />
+                                                        </Panel>
+                                                    </Border>
+                                                </Panel>
+                                            </Button>
+                                        </Panel>
+                                        <TextBlock Classes="cardTitle" Text="{Binding Title}" />
+                                        <controls:TrimFirstPanel Classes="cardDetails">
+                                            <TextBlock Text="{Binding ArtistAndYear}" />
+                                            <ContentControl Theme="{StaticResource HiResBadge}" IsVisible="{Binding HiRes}" />
+                                        </controls:TrimFirstPanel>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </controls:SlotRow.ItemTemplate>
+                    </controls:SlotRow>
+                </DataTemplate>
+                <!-- A shelf board: the sleeves standing on it, then the board (mockup: .shelf-row, .board). -->
+                <DataTemplate DataType="vm:ShelfBoardViewModel">
+                    <StackPanel Classes="shelfBoard" Classes.last="{Binding IsLast}">
+                        <controls:SlotRow Classes="shelfRow" Classes.later="{Binding !IsFirst}" Items="{Binding Albums}">
                             <controls:SlotRow.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <UniformGrid Classes="cardRow" Rows="1" Columns="{Binding Columns}" />
+                                    <StackPanel Classes="shelfRow" />
                                 </ItemsPanelTemplate>
                             </controls:SlotRow.ItemsPanel>
                             <controls:SlotRow.ItemTemplate>
                                 <DataTemplate DataType="vm:AlbumItemViewModel">
-                                    <Button Classes="card"
-                                            controls:QueueSource.Item="{Binding}"
-                                            Classes.playing="{Binding IsPlaying}"
-                                            Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).OpenAlbumCommand}"
-                                            CommandParameter="{Binding}"
-                                            AutomationProperties.Name="{Binding Title}">
-                                        <StackPanel>
-                                            <Panel>
-                                                <!-- Drawn from an image while still (Styles/Cards.axaml). -->
-                                                <controls:CardArt>
-                                                    <Panel Classes="cardArt" controls:SceneSource.AlbumId="{Binding Album.Id}">
-                                                        <controls:VinylView Label="{Binding Art.Cover}" Angle="{Binding DiscAngle}" />
-                                                        <controls:CoverView Source="{Binding Art.Cover}" Title="{Binding Title}" Artist="{Binding Artist}" />
-                                                    </Panel>
-                                                </controls:CardArt>
-                                                <Button Classes="playFab"
-                                                        Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).TogglePlayAlbumCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        ToolTip.Tip="Play/pause"
-                                                        AutomationProperties.Name="Play or pause">
-                                                    <Panel>
-                                                        <Border Classes="fabShadow" />
-                                                        <Border Classes="fab">
-                                                            <Panel>
-                                                                <controls:Icon Data="{StaticResource Play}" IsVisible="{Binding !ShowsPause}" />
-                                                                <controls:Icon Data="{StaticResource Pause}" IsVisible="{Binding ShowsPause}" />
-                                                            </Panel>
-                                                        </Border>
-                                                    </Panel>
-                                                </Button>
-                                            </Panel>
-                                            <TextBlock Classes="cardTitle" Text="{Binding Title}" />
-                                            <controls:TrimFirstPanel Classes="cardDetails">
-                                                <TextBlock Text="{Binding ArtistAndYear}" />
-                                                <ContentControl Theme="{StaticResource HiResBadge}" IsVisible="{Binding HiRes}" />
-                                            </controls:TrimFirstPanel>
-                                        </StackPanel>
-                                    </Button>
+                                    <controls:ShelfSleeve controls:SceneSource.AlbumId="{Binding Album.Id}"
+                                                          controls:QueueSource.Item="{Binding}"
+                                                          IsPlaying="{Binding IsPlaying}"
+                                                          Tilt="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).Settings.ShelfTilt}"
+                                                          Depth="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).Settings.ShelfDepth}"
+                                                          Clock="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).Time}"
+                                                          Source="{Binding Art.Cover}"
+                                                          SpineColor="{Binding Art.Accent}"
+                                                          Title="{Binding Title}"
+                                                          Artist="{Binding Artist}"
+                                                          DiscAngle="{Binding DiscAngle}"
+                                                          DiscSpinRpm="{Binding DiscSpinRpm}"
+                                                          DiscTargetRpm="{Binding DiscTargetRpm}"
+                                                          Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).OpenAlbumCommand}"
+                                                          CommandParameter="{Binding}"
+                                                          AutomationProperties.Name="{Binding Name}" />
                                 </DataTemplate>
                             </controls:SlotRow.ItemTemplate>
                         </controls:SlotRow>
-                    </DataTemplate>
-                    <!-- A shelf board: the sleeves standing on it, then the board (mockup: .shelf-row, .board). -->
-                    <DataTemplate DataType="vm:ShelfBoardViewModel">
-                        <StackPanel Classes="shelfBoard" Classes.last="{Binding IsLast}">
-                            <controls:SlotRow Classes="shelfRow" Classes.later="{Binding !IsFirst}" Items="{Binding Albums}">
-                                <controls:SlotRow.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Classes="shelfRow" />
-                                    </ItemsPanelTemplate>
-                                </controls:SlotRow.ItemsPanel>
-                                <controls:SlotRow.ItemTemplate>
-                                    <DataTemplate DataType="vm:AlbumItemViewModel">
-                                        <controls:ShelfSleeve controls:SceneSource.AlbumId="{Binding Album.Id}"
-                                                              controls:QueueSource.Item="{Binding}"
-                                                              IsPlaying="{Binding IsPlaying}"
-                                                              Tilt="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).Settings.ShelfTilt}"
-                                                              Depth="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).Settings.ShelfDepth}"
-                                                              Clock="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).Time}"
-                                                              Source="{Binding Art.Cover}"
-                                                              SpineColor="{Binding Art.Accent}"
-                                                              Title="{Binding Title}"
-                                                              Artist="{Binding Artist}"
-                                                              DiscAngle="{Binding DiscAngle}"
-                                                              DiscSpinRpm="{Binding DiscSpinRpm}"
-                                                              DiscTargetRpm="{Binding DiscTargetRpm}"
-                                                              Command="{Binding $parent[UserControl].((vm:AlbumsPageViewModel)DataContext).OpenAlbumCommand}"
-                                                              CommandParameter="{Binding}"
-                                                              AutomationProperties.Name="{Binding Name}" />
-                                    </DataTemplate>
-                                </controls:SlotRow.ItemTemplate>
-                            </controls:SlotRow>
-                            <Border Classes="board" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.DataTemplates>
-            </controls:RowsControl>
-        </ScrollViewer>
-
-        <Grid Name="CrateArea" Classes="crateWrap" Classes.grouped="{Binding IsGrouped}" ColumnDefinitions="*,Auto" IsVisible="{Binding IsCrate}">
-            <ContentControl Name="SoleCrate" Classes="crateHost soleCrate" Content="{Binding SoleCrate}" IsVisible="{Binding !IsGrouped}" />
-            <ScrollViewer Name="CrateScroller" IsVisible="{Binding IsGrouped}">
-                <ItemsControl Name="CrateGrid" Classes="crateGrid" ItemsSource="{Binding GroupedCrates}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Classes="crateGrid" Columns="{Binding CrateColumns}" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="vm:CrateViewModel">
-                            <!-- No clip (Viewbox clips by default): the box's shadow and the records reach past the cell. -->
-                            <Viewbox Classes="crateCell" ClipToBounds="False">
-                                <ContentControl Classes="crateHost" Content="{Binding}" />
-                            </Viewbox>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-            <!-- The side panel (mockup: .crate-side): the active crate's front record. -->
-            <StackPanel Name="CrateSide" Grid.Column="1" Classes="crateSide" IsVisible="{Binding ActiveCrate.Front, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <TextBlock Classes="kicker" Text="{Binding ActiveCrate.Front.Kicker, Converter={x:Static theming:TextConverters.Upper}}" />
-                <TextBlock Name="CrateTitle" Classes="title" Text="{Binding ActiveCrate.Front.Title}" />
-                <TextBlock Classes="artist" Text="{Binding ActiveCrate.Front.Artist}" />
-                <ItemsControl Classes="chips" ItemsSource="{Binding ActiveCrate.Front.Chips}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <WrapPanel Classes="chips" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <Border Classes="chip">
-                                <TextBlock Text="{Binding}" />
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <StackPanel>
-                    <Button Name="CratePlay" Classes="accent pill" Command="{Binding PlayFrontCommand}">
-                        <StackPanel>
-                            <controls:Icon Data="{StaticResource Play}" IsVisible="{Binding !ActiveCrate.Front.ShowsPause}" />
-                            <controls:Icon Data="{StaticResource Pause}" IsVisible="{Binding ActiveCrate.Front.ShowsPause}" />
-                            <TextBlock Text="Play" IsVisible="{Binding !ActiveCrate.Front.ShowsPause}" />
-                            <TextBlock Text="Pause" IsVisible="{Binding ActiveCrate.Front.ShowsPause}" />
-                        </StackPanel>
-                    </Button>
-                    <Button Name="CrateQueue" Classes="ghost pill" Command="{Binding QueueFrontCommand}">
-                        <StackPanel>
-                            <controls:Icon Data="{StaticResource Plus}" />
-                            <TextBlock Text="Queue" />
-                        </StackPanel>
-                    </Button>
-                </StackPanel>
-            </StackPanel>
-        </Grid>
-    </Panel>
+                        <Border Classes="board" />
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsControl.DataTemplates>
+        </controls:RowsControl>
+    </ScrollViewer>
 </UserControl>

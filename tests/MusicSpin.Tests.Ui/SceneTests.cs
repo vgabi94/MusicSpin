@@ -35,11 +35,11 @@ public sealed class SceneTests
         return app;
     }
 
-    /// <summary>The album's sleeve on the page: a card's art, a shelf sleeve or a crate record.</summary>
+    /// <summary>The album's sleeve on the page: a card's art or a shelf sleeve.</summary>
     private static Control SourceOf(AppHarness app, int album)
         => Gui.All<Control>(app.Window).First(c => SceneSource.GetAlbumId(c) == SampleLibrary.AlbumId(album));
 
-    /// <summary>What a click on the album's sleeve hits: the card, the sleeve, or the crate record's button.</summary>
+    /// <summary>What a click on the album's sleeve hits: the card or the sleeve.</summary>
     private static Control Clickable(AppHarness app, int album)
     {
         var source = SourceOf(app, album);
@@ -139,14 +139,12 @@ public sealed class SceneTests
     [AvaloniaTheory]
     [InlineData(AlbumsView.Cards)]
     [InlineData(AlbumsView.Shelf)]
-    [InlineData(AlbumsView.Crate)]
     public async Task The_sleeve_and_record_travel_in_the_overlay_layer_from_where_the_sleeve_sits(AlbumsView view)
     {
         await using var app = await OpenAsync(view);
-        var album = view == AlbumsView.Crate ? app.ViewModel.AlbumsPage.ActiveCrate!.Front!.Index() : Album;
-        var source = SourceOf(app, album);
+        var source = SourceOf(app, Album);
         var from = InWindow(app, source);
-        await StartAsync(app, album);
+        await StartAsync(app, Album);
 
         // In the overlay layer, over everything; the sleeve starts where it sat, at its height, and that one is hidden.
         var flight = Flight(app);

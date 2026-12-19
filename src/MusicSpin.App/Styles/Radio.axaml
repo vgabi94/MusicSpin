@@ -1,6 +1,6 @@
 <!--
-  Radio (mockup: styles.css "Radio"): the radio icon and its pulse, a group's Play and Radio on its header and on its
-  crate's label (#41, #23), what shows a station is on air (#23) and the Radio page (#24).
+  Radio (mockup: styles.css "Radio"): the radio icon and its pulse, a group's Play and Radio on its header (#41, #23),
+  what shows a station is on air (#23) and the Radio page (#24).
 -->
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -57,54 +57,6 @@
     </Style>
     <Style Selector="Button.groupAct TextBlock.label">
         <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <!--
-      On a grouped crate's label, icons only, together at its right end (mockup: .crate-box .group-acts). They sit on a
-      layer laid over the box exactly as the box is, because the box lets clicks through to the records behind it.
-    -->
-    <Style Selector="Panel.crateActs">
-        <Setter Property="Width" Value="{StaticResource CrateBoxWidth}" />
-        <Setter Property="Height" Value="{StaticResource CrateBoxHeight}" />
-        <Setter Property="Margin" Value="{StaticResource CrateBoxMargin}" />
-        <Setter Property="HorizontalAlignment" Value="Center" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
-        <Setter Property="RenderTransformOrigin" Value="50%,-680%" />
-        <Setter Property="RenderTransform" Value="scale(1.0638)" />
-    </Style>
-    <Style Selector="Panel.crateActs > ContentControl">
-        <Setter Property="HorizontalAlignment" Value="Right" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Margin" Value="{StaticResource CrateActsMargin}" />
-    </Style>
-    <Style Selector="Panel.crateActs StackPanel.groupActs">
-        <Setter Property="Spacing" Value="{StaticResource CrateActsGap}" />
-    </Style>
-    <Style Selector="Panel.crateActs Button.groupAct">
-        <Setter Property="Padding" Value="{StaticResource CrateActPadding}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Foreground" Value="{StaticResource CrateActBrush}" />
-    </Style>
-    <Style Selector="Panel.crateActs Button.groupAct:pointerover">
-        <Setter Property="Background" Value="{StaticResource CrateActHoverBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource CrateActiveLabelBrush}" />
-    </Style>
-    <Style Selector="Panel.crateActs Button.groupAct.on">
-        <Setter Property="Background" Value="{DynamicResource AccentLiveBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource CrateActiveLabelBrush}" />
-    </Style>
-    <Style Selector="Panel.crateActs Button.groupAct > StackPanel">
-        <Setter Property="Spacing" Value="0" />
-    </Style>
-    <Style Selector="Panel.crateActs Button.groupAct TextBlock.label">
-        <Setter Property="IsVisible" Value="False" />
-    </Style>
-    <Style Selector="Panel.crateActs controls|Icon, Panel.crateActs controls|RadioIcon">
-        <Setter Property="Width" Value="{StaticResource CrateActIconSize}" />
-        <Setter Property="Height" Value="{StaticResource CrateActIconSize}" />
-    </Style>
-    <Style Selector="Panel.crateActs controls|RadioIcon">
-        <Setter Property="StrokeThickness" Value="{StaticResource CrateActStroke}" />
     </Style>
 
     <!-- The player bar's RADIO pill while a station is on air (mockup: .onair); a click opens the Radio page. -->

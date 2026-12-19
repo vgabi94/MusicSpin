@@ -145,7 +145,7 @@ Debug timings are not that build. A public Release binary has no markers to turn
 ## Frame rate (desktop app)
 
 Start the app with `MUSICSPIN_FPS=1` to show Avalonia's overlay in the window: frames per second, and graphs of the
-time each frame spent on layout and on rendering. Use it to compare views (Cards, Shelf, Crate, Now Playing) and
+time each frame spent on layout and on rendering. Use it to compare views (Cards, Shelf, Now Playing) and
 turntable designs on your machine, or to check that rendering runs on the GPU (a software renderer is much slower at
 high display scaling).
 

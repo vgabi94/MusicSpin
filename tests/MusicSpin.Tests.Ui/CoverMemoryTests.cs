@@ -191,16 +191,11 @@ public sealed class CoverMemoryTests
         await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 10, "the albums");
         var page = Gui.All<AlbumsPage>(app.Window).Single();
 
-        foreach (var view in new[] { AlbumsView.Shelf, AlbumsView.Crate, AlbumsView.Cards })
+        foreach (var view in new[] { AlbumsView.Shelf, AlbumsView.Cards })
         {
             app.ViewModel.AlbumsPage.ViewChoice = app.ViewModel.AlbumsPage.ChoiceOf(view);
             Gui.Settle();
-            var shown = page.GetVisualDescendants().Select(v => v.DataContext switch
-                {
-                    AlbumItemViewModel a => a.Album.Id,
-                    CrateRecordViewModel r => r.Album.Album.Id,
-                    _ => null,
-                })
+            var shown = page.GetVisualDescendants().Select(v => v.DataContext is AlbumItemViewModel a ? a.Album.Id : null)
                 .OfType<string>().Where(id => id is not ("a2" or "a5" or "a10")).Distinct().Order().ToList(); // those three have none
             Assert.NotEmpty(shown);
             Assert.Equal(shown, covers.Leases.Values.Select(l => l.AlbumId).Order()); // one each, the new view's: the last view's let go
@@ -224,7 +219,7 @@ public sealed class CoverMemoryTests
         await Gui.UntilAsync(() => app.ViewModel.AlbumsPage.Albums.Count == 10, "the albums");
         var page = Gui.All<AlbumsPage>(app.Window).Single();
 
-        foreach (var view in new[] { AlbumsView.Cards, AlbumsView.Shelf, AlbumsView.Crate })
+        foreach (var view in new[] { AlbumsView.Cards, AlbumsView.Shelf })
         {
             app.ViewModel.AlbumsPage.ViewChoice = app.ViewModel.AlbumsPage.ChoiceOf(view);
             Gui.FinishAnimations();
@@ -234,7 +229,7 @@ public sealed class CoverMemoryTests
         }
 
         Assert.All(covers.Asked.Where(a => a.Size == CoverSize.Medium), a => Assert.InRange(a.Pixels, 1, app.ViewModel.AlbumsPage.CoverPixels));
-        Assert.InRange(app.ViewModel.AlbumsPage.CoverPixels, 300 * scaling, 400 * scaling); // not the 720 cached
+        Assert.InRange(app.ViewModel.AlbumsPage.CoverPixels, 170 * scaling, 350 * scaling); // not the 720 cached
     }
 
     // ---- Now Playing ---------------------------------------------------------------------------------------------

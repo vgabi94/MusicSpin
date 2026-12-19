@@ -14,7 +14,7 @@ public enum CoverSize
     /// <summary>Track and queue rows, the player bar (about 64 px on screen): 128 px.</summary>
     Small,
 
-    /// <summary>Cards, shelf sleeves, crate records (about 360 px on screen): 720 px.</summary>
+    /// <summary>Cards and shelf sleeves: 720 px.</summary>
     Medium,
 
     /// <summary>Now Playing and its blurred background (about 1024 px on screen): 2048 px.</summary>

@@ -21,10 +21,6 @@
         <KeyBinding Gesture="Ctrl+Left" Command="{Binding SeekBackCommand}" />
         <KeyBinding Gesture="Ctrl+Up" Command="{Binding VolumeUpCommand}" />
         <KeyBinding Gesture="Ctrl+Down" Command="{Binding VolumeDownCommand}" />
-        <KeyBinding Gesture="Right" Command="{Binding FlipCrateOnCommand}" />
-        <KeyBinding Gesture="Down" Command="{Binding FlipCrateOnCommand}" />
-        <KeyBinding Gesture="Left" Command="{Binding FlipCrateBackCommand}" />
-        <KeyBinding Gesture="Up" Command="{Binding FlipCrateBackCommand}" />
         <KeyBinding Gesture="{OnPlatform Ctrl+F, macOS=Cmd+F}" Command="{Binding AppMenu.SearchCommand}" />
         <KeyBinding Gesture="{OnPlatform Ctrl+OemComma, macOS=Cmd+OemComma}" Command="{Binding Settings.OpenCommand}" />
         <KeyBinding Gesture="{OnPlatform Ctrl+Q, macOS=Cmd+Q}" Command="{Binding AppMenu.QuitCommand}" />

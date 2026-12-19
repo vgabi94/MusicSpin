@@ -45,8 +45,8 @@ internal static class Gui
 
     /// <summary>
     /// Lets running transitions finish without moving the app's fake clock (the animation clock only moves when a test
-    /// moves it; see <see cref="UiTime"/>). Most transitions take at most 0.5 s at Motion Smooth; the shelf's and the
-    /// crate's take up to 1.1 s, so their tests pass a longer <paramref name="longest"/>.
+    /// moves it; see <see cref="UiTime"/>). Most transitions take at most 0.5 s at Motion Smooth; the shelf's
+    /// take up to 1.1 s, so its tests pass a longer <paramref name="longest"/>.
     /// </summary>
     public static void FinishAnimations(int longest = 600) => UiTime.FinishAnimations(TimeSpan.FromMilliseconds(longest));
 

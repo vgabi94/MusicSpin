@@ -56,7 +56,7 @@ public sealed class Appearance(Application application) : IAppearance
     /// <summary>The accent at 20% (0x33): an included tag's fill, over the panel colour (mockup: .tag.inc).</summary>
     private const byte ChipAlpha = 0x33;
 
-    /// <summary>The accent at 45% (0x73): the live station's edge, a crate's Radio on air (mockup: .station.live, .crate-box .radio-btn.on).</summary>
+    /// <summary>The accent at 45% (0x73): the live station's edge (mockup: .station.live).</summary>
     private const byte LiveAlpha = 0x73;
 
     /// <summary>The accent at 14% (0x24): the RADIO pill under the pointer (mockup: .onair:hover).</summary>
