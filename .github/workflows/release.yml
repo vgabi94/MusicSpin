@@ -19,10 +19,11 @@ jobs:
   # The version comes from Directory.Build.props; a v* tag must match it (tag v0.2.0 = <Version>0.2.0</Version>).
   version:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.read.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Read the version, check the tag
         id: read
@@ -40,6 +41,7 @@ jobs:
     name: ${{ matrix.rid }}
     needs: version
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -53,10 +55,10 @@ jobs:
           - { rid: osx-arm64,   os: macos-latest,   smoke: true }
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -90,6 +92,14 @@ jobs:
           "$exe" library stats --json
           test -f "$tmp/.usrdata/settings.json"
           test -f "$tmp/.usrdata/library.db"
+          test -f "$tmp/README.md"
+          test -f "$tmp/docs/README.md"
+          test -f "$tmp/docs/cli-reference.md"
+          test -f "$tmp/docs/ai-agents.md"
+          test -f "$tmp/docs/mcp.md"
+          test ! -d "$tmp/docs/images"
+          test ! -d "$tmp/docs/design"
+          test ! -f "$tmp/SECURITY.md"
 
       - name: Archive (keeps executable bits and the .app bundle intact)
         shell: bash
@@ -98,7 +108,7 @@ jobs:
           tar -czf "musicspin-${{ needs.version.outputs.version }}-${{ matrix.rid }}.tar.gz" -C "${{ matrix.rid }}" .
 
       # archive: false uploads the .tar.gz as-is (no zip-in-zip); the artifact is named after the file.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: artifacts/publish/*.tar.gz
           archive: false
@@ -111,6 +121,7 @@ jobs:
     needs: [version, package]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
@@ -119,7 +130,7 @@ jobs:
       TAG: ${{ github.ref_name }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: musicspin-*.tar.gz
           path: dist
@@ -138,6 +149,13 @@ jobs:
             exit 1
           fi
 
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && LC_ALL=C sha256sum musicspin-*.tar.gz > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
       - name: Create or update the draft release
         shell: bash
         run: |
@@ -149,12 +167,12 @@ jobs:
               echo "::error::Release $TAG is already published; not touching it"
               exit 1
             fi
-            gh release upload "$TAG" dist/*.tar.gz --clobber
+            gh release upload "$TAG" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
             echo "Updated the draft release $TAG"
           else
             prerelease=()
             [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)   # 0.2.0-beta.1 and similar
-            gh release create "$TAG" dist/*.tar.gz --draft --verify-tag --generate-notes \
+            gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS.txt --draft --verify-tag --generate-notes \
               --title "MusicSpin $VERSION" "${prerelease[@]}"
             echo "Created the draft release $TAG"
           fi
