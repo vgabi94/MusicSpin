@@ -20,10 +20,11 @@ namespace MusicSpin.Cli.Commands;
 internal static class McpCommand
 {
     public const string Instructions =
-        "MusicSpin controls a local hi-res music player. play/queue_add start the background player when needed and return at once; " +
-        "the other playback tools need a running player (error 'player_not_running' otherwise). Use search/tracks/albums/artists to find music, " +
-        "then play with album/artist/search/title/albumContains/artistContains/playlist or file paths. favorite_add marks favorites (current: true for the track playing now); " +
-        "play, tracks and radio take favorites: true. Tool errors start with a stable code such as 'not_found', 'invalid_state' or 'usage'.";
+        "MusicSpin controls a local hi-res music player. play/radio/queue_add start the background player when needed and return at once " +
+        "(resume also starts it when a saved queue exists); the other playback tools need a running player (error 'player_not_running' otherwise). " +
+        "Use search/tracks/albums/artists to find music, then play or queue_add with album/artist/genre/search/title/albumContains/artistContains/playlist or file paths. " +
+        "favorite_add marks favorites (current: true for the track playing now); play, queue_add, tracks and radio take favorites: true. " +
+        "Tool errors start with a stable code such as 'not_found', 'invalid_state' or 'usage'.";
 
     public static Command Create(CommandRunner runner)
     {
@@ -31,8 +32,8 @@ internal static class McpCommand
         var device = Options.Device();
         var exclusive = Options.Exclusive();
         var command = new Command("mcp",
-            "Run an MCP (Model Context Protocol) server on stdin/stdout. Tools: play, pause, resume, toggle, stop, next, previous, seek, volume, " +
-            "status, queue, queue_add, queue_remove, queue_move, queue_clear, queue_save, repeat, shuffle, quit_player, search, tracks, albums, artists, library_stats, favorites, favorite_add, favorite_remove, playlists, playlist_show, " +
+            "Run an MCP (Model Context Protocol) server on stdin/stdout. Tools: play, radio, radio_end, radio_stations, radio_save, radio_delete, pause, resume, toggle, stop, next, previous, seek, volume, " +
+            "status, queue, queue_add, queue_remove, queue_move, queue_clear, queue_save, repeat, shuffle, normalize, equalizer, quit_player, search, tracks, albums, artists, library_stats, library_relocate, favorites, favorite_add, favorite_remove, playlists, playlist_show, " +
             "playlist_create, playlist_rename, playlist_add, playlist_remove, playlist_move, playlist_clear, playlist_delete, playlist_import, playlist_export. " +
             "--backend/--device/--exclusive apply " +
             "when a tool has to start the background player.")
@@ -190,12 +191,16 @@ internal static class McpCommand
             yield return Tool("queue", "List the player's queue.",
                 (int offset = 0, int limit = 50, CancellationToken ct = default) => Guard(() => SendAsync("queue", new { offset, limit }, ct)), readOnly: true);
             yield return Tool("queue_add", "Add files, library tracks or a playlist to the queue: at the end, or up next with position (starts the player, stopped, if needed). " +
+                "Give one source: files, album (optionally with artist), artist, genre (optionally with artist), playlist, favorites, or a query (search and/or title/albumContains/artistContains, combined). " +
                 "shuffle shuffles only the added tracks.",
-                (string[]? files = null, string? album = null, string? artist = null, string? search = null, string? title = null, string? albumContains = null,
+                (string[]? files = null, string? album = null, string? artist = null,
+                 [Description("Genre name, or an array of names (any of them): every library track of that genre (exact name, case/diacritic-insensitive; " +
+                     "multi-genre tags split on ; / , |), albums by album artist then year. Combine with artist to narrow. No match: not_found.")] JsonElement? genre = null,
+                 string? search = null, string? title = null, string? albumContains = null,
                  string? artistContains = null, string? playlist = null, bool favorites = false, bool shuffle = false, int? seed = null,
                  [Description("end (default): append; next: play right after the current track; upnext: after the tracks already added to play next. Radio: always up next.")] string? position = null,
                  CancellationToken ct = default)
-                    => Guard(() => AddAsync(files, new LibrarySelection(album, artist, search, title, albumContains, artistContains, favorites), playlist, shuffle, seed, Position(position), ct)));
+                    => Guard(() => AddAsync(files, new LibrarySelection(album, artist, search, title, albumContains, artistContains, favorites, Genres(genre)), playlist, shuffle, seed, Position(position), ct)));
             yield return Tool("queue_save", "Save the player's queue (current play order) as a playlist.",
                 ([Description("Playlist name (unique, case-insensitive).")] string name,
                  [Description("Overwrite an existing playlist with this name.")] bool replace = false,
