@@ -95,7 +95,7 @@ Builds a queue, hands it to the **background player** for this data folder (star
 | `--shuffle` | Turn the player's shuffle mode on and shuffle the new queue (Fisher-Yates over the whole list). Without `--shuffle` the queue is shuffled anyway when shuffle mode is already on (see [`shuffle`](#shuffle)) |
 | `--seed <n>` | Shuffle seed for a reproducible order. Default: random. The seed is reported in the JSON result. Needs `--shuffle` |
 | `--start <s>` | Start position in seconds (first track only) |
-| `--volume <v>` | 0.0-1.0. 1.0 (the default, or `volume` from settings.json) leaves the samples untouched |
+| `--volume <v>` | 0.0-1.0. 1.0 leaves the samples untouched. Omitting it keeps the running player's volume (or uses `volume` from `settings.json` when starting a new player); `--foreground` defaults to 1.0 |
 | `--backend auto\|null` | `auto` = miniaudio (WASAPI, CoreAudio, PulseAudio/ALSA). `null` = no sound card (decodes in real time and discards). Default `auto` |
 | `--device <id\|name>` | Output device: its whole name, its id from `devices`, or part of its name (tried in that order, names case-insensitive). Default: system default |
 | `--exclusive` | Open the device exclusively (WASAPI exclusive / ALSA hw / CoreAudio) |
@@ -108,7 +108,7 @@ Use **exactly one source kind**: files, `--album` (optionally with `--artist`), 
 ## radio
 
 `music-spin radio [filters | --recent N | --station <name>] [--backend] [--device] [--exclusive]`  
-`music-spin radio list` · `music-spin radio save <name> [--recent N] [--replace]` · `music-spin radio delete <name>`
+`music-spin radio list` · `music-spin radio save <name> [--recent N] [--replace]` · `music-spin radio delete <name>` · `music-spin radio end`
 
 Endless random playback of the library in the background player (started if needed). Returns at once with the player status, like `play`.
 
@@ -215,7 +215,7 @@ Without arguments: show the status (`normalization`: mode, target, pre-amp, the 
 
 ## eq
 
-`music-spin eq [show|on|off|set <band> <db>|preamp <db>|preset list|apply <name>|save <name>|delete <name>]`
+`music-spin eq [show|on|off|set <band> <db>|preamp <db>|preset list|preset apply <name>|preset save <name>|preset delete <name>]`
 
 The 10-band graphic equalizer (see [Playback → Graphic equalizer](playback.md#graphic-equalizer)). Off by default.
 
@@ -229,7 +229,7 @@ Names are case-insensitive and stored lower-case with `-` for spaces. A bad band
 
 ## status
 
-State, track (codec, sample rate, bit depth, lossless/hi-res, tags), position, duration, volume, repeat mode, shuffle (and its seed), queue index/length, the queue item, output backend/device, exclusive mode, skipped files, and `queueMode` (`queue` or `radio`) with `radio` (filters, description, pool size) while a radio station plays.
+State, track (codec, sample rate, bit depth, lossless/hi-res, tags), position, duration, volume, `muted`, repeat mode, shuffle (and its seed), normalization, equalizer, queue index/length, `upNext`, the queue item, output backend/device, exclusive mode, `gapless`, `underruns`, `ended`, `lastError`, skipped files, and `queueMode` (`queue` or `radio`) with `radio` (filters, description, pool size) while a radio station plays.
 
 ## queue
 
@@ -268,7 +268,7 @@ Control commands (`pause` … `quit`, `repeat`, `shuffle`, `normalize`, `eq`, `q
 | `library scan [--full] [--parallel N] [--quiet] [--no-move-detection]` | Incremental scan: add new files, re-read changed ones, drop deleted ones, recognise renamed/moved files by fingerprint; they keep their track id (`moved`, `moves: [{from, to, id}]`, `ambiguousMoves`, `playlistEntriesUpdated` in the result; [details](library.md#renames-and-moves)). `--no-move-detection` turns move matching off (files are still fingerprinted). `--full` re-reads every file. `--parallel` = reader threads (default: CPU count, clamped to 2-16). Progress goes to stderr (JSON lines with `--json`); `--quiet` hides it. Ctrl+C: exit 130, work done so far is kept |
 | `library stats` | Totals: tracks, albums, artists, size, duration, by format, by resolution, hi-res and lossless counts, last scan |
 | `library check` | Health report: missing files/folders, likely duplicates, missing tags, unreadable files. **Exit 0 even when issues are found**; see `healthy` |
-| `library watch [--debounce-ms N]` | Watch the library folders and run an incremental scan after changes (quiet period: default 2000 ms). One line per event (`watching`, `scan`, `error`). Runs until Ctrl+C (exit 0) |
+| `library watch [--debounce-ms N]` | Watch the library folders and run an incremental scan after changes (quiet period: default 2000 ms). One line per event (`watching`, `scan`, `error`, `stopped`). Runs until Ctrl+C (exit 0) |
 
 Details: [Music library](library.md).
 
@@ -397,7 +397,7 @@ With `--json`, stdout carries **exactly one compact JSON object per line**, also
 ```
 
 - Property names are camelCase. Enums are lower camelCase strings. Null fields are omitted. Durations are in seconds (`durationSeconds`, `positionSeconds`). Times are ISO 8601 with offset.
-- List commands (`artists`, `albums`, `tracks`, `filter`, `search` tracks, `queue`) return a page object: `{"total","offset","limit","count","items"}`. `--limit` is 1-10000 (default 100).
+- List commands (`artists`, `albums`, `tracks`, `filter`, `search` tracks) return a page object: `{"total","offset","limit","count","items"}` (`favorites` without `--missing` also includes `"missing"`). `queue` returns `{"total","offset","limit","currentIndex","items"}` (no `count`). `--limit` is 1-10000 (default 100).
 - `doctor` still includes its report as `data` when it fails.
 
 ## Ids
@@ -418,8 +418,8 @@ Track, album, artist and playlist ids in JSON output are GUIDs in the "D" format
 | 7 | `audio_device_error` | No usable audio device / the device cannot be opened |
 | 8 | `invalid_state` | e.g. `next` at the end of the queue, `prev` on the first entry, `play` before `load` in `serve`, playlist name taken, export target exists, `queue save` of an empty queue |
 | 9 | `data_dir_not_writable` | Data folder can't be created or written (or a file is in the way) |
-| 10 | `library_corrupt` | `library.db` is corrupt, not a MusicSpin database, or was created by a different MusicSpin version ([schema version](library.md#schema-version): no migrations before the first release; delete it and rescan) |
-| 11 | `library_locked` | Another MusicSpin process is writing the library |
+| 10 | `library_corrupt` | `library.db` is corrupt, not a MusicSpin database, or was created by a different MusicSpin version ([schema version](library.md#schema-version): no automatic migrations; delete it and rescan) |
+| 11 | `library_locked` | Another MusicSpin process holds the library lock (for example a scan is writing, or a reader timed out waiting for a writer) |
 | 12 | `not_found` | Library item not found (folder, album, artist, playlist, track id, search with no tracks, playlist with nothing playable) |
 | 13 | `player_not_running` | No background player for this data folder (control commands never start one; `resume` does when a saved queue exists) |
 | 14 | `player_unavailable` | The background player could not be started or reached (see `player.log` in the data folder) |

@@ -18,7 +18,9 @@ The full table with versions is in [`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOT
 |---|---|---|
 | FFmpeg (libavcodec, libavformat, libavutil, libswresample) | LGPL-2.1+ / LGPL-3.0+ (LGPL builds only) | separate shared libraries in `ffmpeg/` |
 | TagLib# (TagLibSharp) | LGPL-2.1 | separate `TagLibSharp.dll` |
-| FFmpeg.AutoGen, LiteDB, System.CommandLine, Avalonia, SkiaSharp, HarfBuzzSharp, .NET runtime | MIT | inside the single-file executables |
+| FFmpeg.AutoGen, LiteDB, System.CommandLine, Avalonia, CommunityToolkit.Mvvm, Svg.Controls.Avalonia (Svg.Model, Svg.SceneGraph, ShimSkiaSharp), ExCSS, Tmds.DBus.Protocol, SkiaSharp, HarfBuzzSharp, .NET runtime | MIT | inside the single-file executables |
+| Fluent UI System Icons (`@fluentui/svg-icons`, selected vector paths) | MIT | inside the desktop app |
+| IBM Plex Sans, Inter (`Avalonia.Fonts.Inter`), Cormorant Garamond, Barlow Semi Condensed | SIL Open Font License 1.1 | bundled fonts inside the desktop app |
 | miniaudio (compiled into native msaudio) | public domain / MIT-0 | native library inside the executable |
 | libsamplerate 0.2.2 (compiled into native msaudio) | BSD-2-Clause | native library inside the executable |
 | ModelContextProtocol.Core (MCP C# SDK) | Apache-2.0 | inside `music-spin` |
@@ -54,4 +56,4 @@ The LGPL allows a GPL application to use an LGPL library, provided users can **r
 6. Don't add terms that forbid users from replacing these libraries or reverse-engineering for that purpose (signing or notarization must not prevent replacing the libraries next to the executable).
 7. Apache-2.0 (MCP C# SDK): keep its copyright and license notice (listed in `THIRD-PARTY-NOTICES.md`).
 
-Known gaps (**planned**): `THIRD-PARTY-NOTICES.md` links to the licenses rather than including their full texts, and no TagLib# license file is copied next to `TagLibSharp.dll`. Adding the full LGPL-2.1 text and a pointer to the exact FFmpeg source would make releases self-contained.
+Known gaps (**planned**): `THIRD-PARTY-NOTICES.md` links to most licenses rather than including every full text (it includes the Fluent UI System Icons MIT text; the OFL font licenses are in `src/MusicSpin.App/Assets/Fonts/`), and no TagLib# license file is copied next to `TagLibSharp.dll`. Adding the full LGPL-2.1 text and a pointer to the exact FFmpeg source would make releases self-contained.
