@@ -521,10 +521,10 @@ public sealed class GaplessPlaybackTests : IDisposable
         Assert.True(player.Buffer!.WaitUntilReadable(Block, TimeSpan.FromSeconds(30)));
 
         using var stop = new ManualResetEventSlim(false);
-        var held = new ManualResetEventSlim(false);
+        using var held = new ManualResetEventSlim(false);
         var buffer = player.Buffer!;
         var ct = TestContext.Current.CancellationToken;
-        var blocker = Task.Run(() =>
+        var blocker = Task.Factory.StartNew(() =>
         {
             while (!stop.IsSet)
             {
@@ -533,13 +533,22 @@ public sealed class GaplessPlaybackTests : IDisposable
                     held.Set();
                     Thread.SpinWait(50_000); // long enough for Pump's TryEnterAsConsumer to give up
                 });
+                Thread.Yield();
             }
-        }, ct);
+        }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
-        Assert.True(held.Wait(TimeSpan.FromSeconds(5), ct));
-        var heard = Output.Pump(200); // wait:true: must not return the contention silence
-        stop.Set();
-        await blocker.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        float[] heard;
+        try
+        {
+            Assert.True(held.Wait(TimeSpan.FromSeconds(15), ct));
+            heard = Output.Pump(200); // wait:true: must not return the contention silence
+        }
+        finally
+        {
+            stop.Set();
+            await blocker.WaitAsync(TimeSpan.FromSeconds(15), ct);
+        }
+
         Assert.Equal(a.Pcm()[..200], heard);
     }
 
@@ -572,7 +581,7 @@ public sealed class GaplessPlaybackTests : IDisposable
         var decoder = _decoders.Opened.Single();
         Assert.True(decoder.Reading.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
 
-        var disposing = Task.Run(player.Dispose, TestContext.Current.CancellationToken);
+        var disposing = Task.Factory.StartNew(player.Dispose, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         Assert.False(decoder.Disposed); // never closed under the decode thread's feet
         gate.Set();
         await Within(disposing);

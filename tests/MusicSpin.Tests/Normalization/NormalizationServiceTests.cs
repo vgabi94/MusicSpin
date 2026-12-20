@@ -256,12 +256,19 @@ public sealed class NormalizationServiceTests : IDisposable
         var log = new ConcurrentQueue<string>();
         var service = Create(decoders, log: log.Enqueue, joinTimeout: TimeSpan.FromMilliseconds(100));
         service.Want([path]);
-        Assert.True(started.Wait(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+        try
+        {
+            Assert.True(started.Wait(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
 
-        await Task.Run(service.Dispose, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+            await Task.Factory.StartNew(service.Dispose, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)
+                .WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
-        Assert.Contains(log, l => l.Contains("did not stop in time", StringComparison.Ordinal));
-        release.Set();
+            Assert.Contains(log, l => l.Contains("did not stop in time", StringComparison.Ordinal));
+        }
+        finally
+        {
+            release.Set();
+        }
     }
 
     [Fact]
@@ -528,7 +535,8 @@ public sealed class NormalizationServiceTests : IDisposable
     private sealed class FakeStore : ILoudnessStore
     {
         private readonly Dictionary<string, TrackLoudness> _known = new(StringComparer.Ordinal);
-        private readonly object _gate = new();
+        private volatile bool _throwOnLoad;
+        private volatile bool _saveResult = true;
 
         private int _loadCalls;
 
@@ -550,13 +558,13 @@ public sealed class NormalizationServiceTests : IDisposable
 
         public List<string[]> LoadedBatches => [.. LoadedBatchQueue];
 
-        public bool ThrowOnLoad { get; set; }
+        public bool ThrowOnLoad { get => _throwOnLoad; set => _throwOnLoad = value; }
 
-        public bool SaveResult { get; set; } = true;
+        public bool SaveResult { get => _saveResult; set => _saveResult = value; }
 
         public ConcurrentQueue<LoudnessUpdate> SaveAttempts { get; } = new();
 
-        public List<LoudnessUpdate> Saved { get; } = [];
+        public ConcurrentQueue<LoudnessUpdate> Saved { get; } = new();
 
         public FakeStore With(string path, TrackLoudness loudness)
         {
@@ -609,9 +617,9 @@ public sealed class NormalizationServiceTests : IDisposable
                 return false;
             }
 
-            lock (_gate)
+            foreach (var update in updates)
             {
-                Saved.AddRange(updates);
+                Saved.Enqueue(update);
             }
 
             return true;

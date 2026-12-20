@@ -3,6 +3,10 @@ using Avalonia.Headless;
 using MusicSpin.Tests.Ui;
 
 [assembly: AvaloniaTestApplication(typeof(TestAppBuilder))]
+// Avalonia.Headless.XUnit runs all headless tests on one shared HeadlessUnitTestSession and the UI tests share
+// process-global state (Application.Current, MotionScale.Current, UiTime's animation clock, RenderClock, and
+// perf-marker listeners). Keep the whole UI test assembly serial in both Debug and Release.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace MusicSpin.Tests.Ui;
 

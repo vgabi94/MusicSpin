@@ -220,7 +220,7 @@ public sealed class PlayerEdgeTests : IDisposable
             if (Interlocked.Exchange(ref blockOnce, 1) == 0)
             {
                 stopEntered.TrySetResult();
-                releaseStop.Wait();
+                releaseStop.Wait(TimeSpan.FromSeconds(30));
             }
         };
 

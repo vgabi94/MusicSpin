@@ -735,7 +735,9 @@ public class MiniAudioOutputTests
         var stopped = false;
         // A handler that waits for another thread to use the output (the Player's handlers take the Player's lock, which
         // another thread may hold while it calls into the output): it would hang if the output still held its own lock.
-        output.Rerouted += (_, _) => Task.Run(() => { _ = output.IsOpen; output.Stop(); stopped = true; }).Wait(Bound);
+        output.Rerouted += (_, _) => Task.Factory.StartNew(
+            () => { _ = output.IsOpen; output.Stop(); stopped = true; },
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Wait(Bound);
         output.Open(new Source(new PcmFormat(44_100, 2, 16)));
         output.Start();
 
@@ -1352,19 +1354,20 @@ public class MiniAudioOutputTests
         output.Open(new Source(new PcmFormat(44_100, 2, 16)));
         output.Start();
         using var together = new Barrier(2);
+        var ct = TestContext.Current.CancellationToken;
 
-        var retargeting = Task.Run(() =>
+        var retargeting = Task.Factory.StartNew(() =>
         {
-            together.SignalAndWait(TestContext.Current.CancellationToken);
+            Assert.True(together.SignalAndWait(Bound, ct));
             foreach (var source in sources)
             {
                 Assert.True(output.Retarget(source));
                 output.Start();
             }
-        }, TestContext.Current.CancellationToken);
-        var losing = Task.Run(() =>
+        }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        var losing = Task.Factory.StartNew(() =>
         {
-            together.SignalAndWait(TestContext.Current.CancellationToken);
+            Assert.True(together.SignalAndWait(Bound, ct));
             for (var i = 0; i < Rounds; i++)
             {
                 FakeStream current;
@@ -1375,7 +1378,7 @@ public class MiniAudioOutputTests
 
                 current.Lose("device gone"); // on this thread, as a device's audio thread would
             }
-        }, TestContext.Current.CancellationToken);
+        }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         await Task.WhenAll(retargeting, losing).WaitAsync(Bound, TestContext.Current.CancellationToken);
         while (reopenings.TryTake(out var reopening))
@@ -1519,7 +1522,11 @@ public class MiniAudioOutputTests
         {
             if (WhileClosing is { } audioThread)
             {
-                Task.Run(() => audioThread(this)).Wait();
+                var done = Task.Factory.StartNew(() => audioThread(this), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                if (!done.Wait(Bound))
+                {
+                    throw new TimeoutException("Timed out waiting for FakeStream.WhileClosing.");
+                }
             }
 
             Disposed = true;

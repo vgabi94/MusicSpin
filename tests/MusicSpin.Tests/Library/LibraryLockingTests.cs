@@ -12,7 +12,13 @@ namespace MusicSpin.Tests.Library;
 /// </summary>
 public sealed class LibraryLockingTests : LibraryTestBase
 {
-    private static readonly TimeSpan WaitCap = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan WaitCap = TimeSpan.FromSeconds(30);
+
+    private static Task StartDedicated(Action work)
+        => Task.Factory.StartNew(work, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static Task<T> StartDedicated<T>(Func<T> work)
+        => Task.Factory.StartNew(work, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     [Fact]
     public async Task Concurrent_readers_run_in_parallel_without_probes_or_log_files()
@@ -26,7 +32,7 @@ public sealed class LibraryLockingTests : LibraryTestBase
 
         const int readerCount = 6;
         using var barrier = new Barrier(readerCount);
-        var tasks = Enumerable.Range(0, readerCount).Select(_ => Task.Run(() =>
+        var tasks = Enumerable.Range(0, readerCount).Select(_ => StartDedicated(() =>
         {
             using var library = MusicLibrary.OpenForRead(Data, WaitCap);
             Assert.True(library.IsReadOnly);
@@ -34,7 +40,7 @@ public sealed class LibraryLockingTests : LibraryTestBase
             Assert.True(barrier.SignalAndWait(WaitCap), "concurrent readers blocked each other");
             Assert.Equal(6, library.Tracks(new TrackQuery()).Total);
             Assert.Equal(4, library.Albums(new AlbumQuery()).Total);
-        }, TestContext.Current.CancellationToken)).ToArray();
+        })).ToArray();
 
         await Task.WhenAll(tasks);
 
@@ -61,14 +67,14 @@ public sealed class LibraryLockingTests : LibraryTestBase
         LibraryTestData.CreateSmallLibrary(Music);
         AddAndScan();
 
-        var writer = MusicLibrary.OpenWritable(Data, lockTimeout: WaitCap);
+        using var writer = MusicLibrary.OpenWritable(Data, lockTimeout: WaitCap);
         var readerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var readerTask = Task.Run(() =>
+        var readerTask = StartDedicated(() =>
         {
             readerStarted.SetResult();
             using var read = MusicLibrary.OpenForRead(Data, WaitCap);
             return read.Tracks(new TrackQuery()).Total;
-        }, TestContext.Current.CancellationToken);
+        });
 
         await readerStarted.Task.WaitAsync(WaitCap, TestContext.Current.CancellationToken);
         // Same-process immediate check confirms the writer currently excludes reads.
@@ -86,17 +92,17 @@ public sealed class LibraryLockingTests : LibraryTestBase
         LibraryTestData.CreateSmallLibrary(Music);
         AddAndScan();
 
-        var reader1 = MusicLibrary.OpenForRead(Data, WaitCap);
-        var reader2 = MusicLibrary.OpenForRead(Data, WaitCap);
+        using var reader1 = MusicLibrary.OpenForRead(Data, WaitCap);
+        using var reader2 = MusicLibrary.OpenForRead(Data, WaitCap);
         var writerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var writerTask = Task.Run(() =>
+        var writerTask = StartDedicated(() =>
         {
             writerStarted.SetResult();
             using var write = MusicLibrary.OpenWritable(Data, lockTimeout: WaitCap);
             writerEntered.SetResult();
             return write.CreatePlaylist("AfterReaders").Playlist.Name;
-        }, TestContext.Current.CancellationToken);
+        });
 
         await writerStarted.Task.WaitAsync(WaitCap, TestContext.Current.CancellationToken);
         reader1.Dispose();

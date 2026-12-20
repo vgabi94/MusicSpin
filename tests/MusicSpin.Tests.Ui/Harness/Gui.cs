@@ -177,12 +177,16 @@ internal static class Gui
     public static void Press(Window window, Key key, PhysicalKey physical, string? text = null)
     {
         window.KeyPress(key, RawInputModifiers.None, physical, text);
-        if (text is not null)
+        if (text is not null && window.IsVisible)
         {
             window.KeyTextInput(text);
         }
 
-        window.KeyRelease(key, RawInputModifiers.None, physical, text);
+        if (window.IsVisible)
+        {
+            window.KeyRelease(key, RawInputModifiers.None, physical, text);
+        }
+
         Settle();
     }
 

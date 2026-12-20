@@ -200,14 +200,15 @@ public sealed class StationStoreTests
         var a = new StationStore(_dir, _time);
         var b = new StationStore(_dir, _time);
         using var start = new ManualResetEventSlim();
-        var tasks = new[] { a, b }.Select((store, k) => Task.Run(() =>
+        var ct = TestContext.Current.CancellationToken;
+        var tasks = new[] { a, b }.Select((store, k) => Task.Factory.StartNew(() =>
         {
-            start.Wait();
+            Assert.True(start.Wait(TimeSpan.FromSeconds(15), ct));
             for (var i = 0; i < 25; i++)
             {
                 store.Save($"s{k}-{i}", Genre($"G{k}{i}"));
             }
-        })).ToArray();
+        }, ct, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
         start.Set();
         await Task.WhenAll(tasks);
 
