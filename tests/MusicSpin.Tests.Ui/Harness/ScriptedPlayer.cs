@@ -19,9 +19,13 @@ namespace MusicSpin.Tests.Ui.Harness;
 /// </summary>
 internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAsyncDisposable
 {
+    private readonly Lock _stateGate = new();
     private readonly ConcurrentDictionary<Connection, byte> _connections = new();
     private readonly ConcurrentDictionary<string, (int ExitCode, string Message)> _failures = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, TaskCompletionSource> _holds = new(StringComparer.Ordinal);
+    private PlayerStatus _status = Idle;
+    private IReadOnlyList<QueueEntry> _queue = [];
+    private int _appStarts;
     private CancellationTokenSource? _stop;
 
     public static PlayerStatus Idle { get; } = new(PlayerState.Stopped, 0, 0, 1f, null, null, 0, null, null, false, null, null);
@@ -29,18 +33,26 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     public PlayerEndpoint Endpoint { get; } = PlayerEndpoint.For(data);
 
     /// <summary>What <c>status</c> and the commands answer.</summary>
-    public PlayerStatus Status { get; set; } = Idle;
+    public PlayerStatus Status
+    {
+        get { lock (_stateGate) return _status; }
+        set { lock (_stateGate) _status = value; }
+    }
 
     /// <summary>What <c>queue</c> answers a page of (see <see cref="SetQueue"/>).</summary>
-    public IReadOnlyList<QueueEntry> Queue { get; set; } = [];
+    public IReadOnlyList<QueueEntry> Queue
+    {
+        get { lock (_stateGate) return _queue; }
+        set { lock (_stateGate) _queue = value; }
+    }
 
     /// <summary>Every request received, in order: (command, the whole request).</summary>
     public ConcurrentQueue<(string Cmd, JsonElement Request)> Requests { get; } = new();
 
-    public bool IsRunning => _stop is not null;
+    public bool IsRunning => Volatile.Read(ref _stop) is not null;
 
     /// <summary>How many times the app started this player.</summary>
-    public int AppStarts { get; private set; }
+    public int AppStarts => Volatile.Read(ref _appStarts);
 
     public bool AllowStart { get; set; } = true;
 
@@ -107,10 +119,18 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     /// <summary>The same with <paramref name="items"/> (library tracks, say).</summary>
     public void SetQueue(IReadOnlyList<QueueItem> items, int current = 0, int upNext = 0, RadioFilter? radio = null)
     {
+        lock (_stateGate)
+        {
+            SetQueueLocked(items, current, upNext, radio);
+        }
+    }
+
+    private void SetQueueLocked(IReadOnlyList<QueueItem> items, int current, int upNext, RadioFilter? radio = null)
+    {
         if (items.Count == 0)
         {
-            Queue = [];
-            Status = Status with
+            _queue = [];
+            _status = _status with
             {
                 State = PlayerState.Stopped,
                 QueueIndex = null,
@@ -122,9 +142,9 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             return;
         }
 
-        Queue = [.. items.Select((item, i) => new QueueEntry(i, i == current, item, i > current && i <= current + upNext))];
-        var status = Status.State == PlayerState.Stopped ? Playing(items[current].Title ?? "?") : Status;
-        Status = status with
+        _queue = [.. items.Select((item, i) => new QueueEntry(i, i == current, item, i > current && i <= current + upNext))];
+        var status = _status.State == PlayerState.Stopped ? Playing(items[current].Title ?? "?") : _status;
+        _status = status with
         {
             QueueIndex = current,
             QueueLength = items.Count,
@@ -187,7 +207,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
 
             Status = Status with { Output = new OutputInfo("scripted", output.Device, output.Exclusive) };
             Start();
-            AppStarts++;
+            Interlocked.Increment(ref _appStarts);
             StartOutputs.Enqueue(output);
             started = true;
         }
@@ -295,12 +315,16 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
                         await StopAsync();
                         return;
                     default:
-                        if (FollowsCommands)
+                        PlayerStatus answer;
+                        lock (_stateGate)
                         {
-                            Follow(cmd, request);
-                        }
+                            if (FollowsCommands)
+                            {
+                                FollowLocked(cmd, request);
+                            }
 
-                        var answer = Status;
+                            answer = _status;
+                        }
                         if (_holds.TryGetValue(cmd, out var gate))
                         {
                             await gate.Task;
@@ -319,6 +343,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
         {
             _connections.TryRemove(connection, out _);
             await connection.DisposeAsync();
+            connection.DisposeReader();
         }
     }
 
@@ -326,21 +351,28 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     {
         var offset = request.TryGetProperty("offset", out var o) ? o.GetInt32() : 0;
         var limit = request.TryGetProperty("limit", out var l) ? l.GetInt32() : 100;
-        var queue = Queue;
+        IReadOnlyList<QueueEntry> queue;
+        int? statusIndex;
+        lock (_stateGate)
+        {
+            queue = _queue;
+            statusIndex = _status.QueueIndex;
+        }
+
         // As the real player's: the queue's own current entry, which can be ahead of the last status sent.
-        var current = queue.FirstOrDefault(e => e.Current) is { } now ? now.Index : Status.QueueIndex;
+        var current = queue.FirstOrDefault(e => e.Current) is { } now ? now.Index : statusIndex;
         return new QueueListing(queue.Count, offset, limit, current, [.. queue.Skip(offset).Take(limit)]);
     }
 
-    private void Follow(string cmd, JsonElement request)
+    private void FollowLocked(string cmd, JsonElement request)
     {
         if (cmd == "seek" && request.TryGetProperty("seconds", out var seconds))
         {
-            Status = Status with { PositionSeconds = seconds.GetDouble() };
+            _status = _status with { PositionSeconds = seconds.GetDouble() };
         }
         else if (cmd == "volume" && request.TryGetProperty("value", out var value))
         {
-            Status = Status with { Volume = value.GetSingle(), Muted = false }; // a volume unmutes
+            _status = _status with { Volume = value.GetSingle(), Muted = false }; // a volume unmutes
         }
         else if (cmd == "eq")
         {
@@ -349,7 +381,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             // (the app's requests are well formed), and so is "gains" (all ten at once): the app never sends it, so a
             // request with it here would need it added. PlayerEqualizerProtocolTests pins these rules for the requests the
             // app sends, so a change to the player's fails there.
-            var was = Status.Equalizer;
+            var was = _status.Equalizer;
             var eq = new GraphicEqualizer(
                 was is null ? null : new EqualizerSettings(was.Enabled, was.Gains, was.PreampDb, was.Preset),
                 was?.UserPresets.Select(p => new EqualizerPreset(p.Key, p.Value, false)));
@@ -387,21 +419,21 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
                 eq.SavePreset(save.GetString()!);
             }
 
-            Status = Status with { Equalizer = EqualizerOf(eq) };
+            _status = _status with { Equalizer = EqualizerOf(eq) };
         }
         else if (cmd == "normalize" && request.TryGetProperty("mode", out var levelling) && levelling.GetString() is { } named)
         {
-            Status = Status with { Normalization = (Status.Normalization ?? new NormalizationStatus("auto", -18, 0)) with { Mode = named } };
+            _status = _status with { Normalization = (_status.Normalization ?? new NormalizationStatus("auto", -18, 0)) with { Mode = named } };
         }
         else if (cmd == "mute" && request.TryGetProperty("mode", out var mode))
         {
-            Status = Status with { Muted = mode.GetString() switch { "on" => true, "off" => false, _ => !Status.Muted } };
+            _status = _status with { Muted = mode.GetString() switch { "on" => true, "off" => false, _ => !_status.Muted } };
         }
         else if (cmd == "queue.add" && request.TryGetProperty("items", out var items))
         {
             // After the current entry: next, after the up-next entries, or at the end (Status is left as it was).
-            var queue = Queue.ToList();
-            var current = Status.QueueIndex ?? -1;
+            var queue = _queue.ToList();
+            var current = _status.QueueIndex ?? -1;
             var position = request.TryGetProperty("position", out var p) ? p.GetString() : "end";
             var afterUpNext = current + 1;
             while (afterUpNext < queue.Count && queue[afterUpNext].UpNext)
@@ -412,7 +444,7 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             // Clamped: a test's Status may say more than its Queue holds.
             var at = Math.Clamp(position switch { "next" => current + 1, "upnext" => afterUpNext, _ => queue.Count }, 0, queue.Count);
             queue.InsertRange(at,(ProtocolJson.Deserialize<QueueItem[]>(items) ?? []).Select(item => new QueueEntry(0, false, item, position != "end")));
-            Queue = Renumber(queue);
+            _queue = Renumber(queue);
         }
         else if (cmd is "queue.set" or "queue.play" && (!request.TryGetProperty("play", out var play) || play.GetBoolean())
                  && request.TryGetProperty("items", out var set) && ProtocolJson.Deserialize<QueueItem[]>(set) is { Length: > 0 } entries)
@@ -420,51 +452,51 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             // As the player does: a new queue playing from the start entry, and a station on air goes off. A load that
             // doesn't play (the turntable scene's) is left alone: those tests script the status themselves.
             var start = request.TryGetProperty("start", out var s) ? s.GetInt32() : 0;
-            SetQueue(entries, Math.Clamp(start, 0, entries.Length - 1));
+            SetQueueLocked(entries, Math.Clamp(start, 0, entries.Length - 1), 0);
         }
         else if (cmd == "queue.set")
         {
             // A load that doesn't play still replaces the queue, so a station on air goes off (as the player's does).
-            Status = Status with { Radio = null };
+            _status = _status with { Radio = null };
         }
-        else if (cmd == "radio.end" && Status.Radio is not null && Status.QueueIndex is { } now && now < Queue.Count)
+        else if (cmd == "radio.end" && _status.Radio is not null && _status.QueueIndex is { } now && now < _queue.Count)
         {
             // As the player does: the current entry and the up-next ones stay (the current one plays on), the picks go.
-            var keep = Queue.Skip(now).TakeWhile((e, i) => i == 0 || e.UpNext).Select(e => e.Item).ToList();
+            var keep = _queue.Skip(now).TakeWhile((e, i) => i == 0 || e.UpNext).Select(e => e.Item).ToList();
             var upNext = keep.Count - 1;
-            Queue = [.. keep.Select((item, i) => new QueueEntry(i, i == 0, item, i > 0))];
-            Status = Status with { QueueIndex = 0, QueueLength = keep.Count, UpNext = upNext, Radio = null };
+            _queue = [.. keep.Select((item, i) => new QueueEntry(i, i == 0, item, i > 0))];
+            _status = _status with { QueueIndex = 0, QueueLength = keep.Count, UpNext = upNext, Radio = null };
         }
         else if (cmd == "radio" && request.TryGetProperty("filter", out var filter) && ProtocolJson.Deserialize<RadioFilter>(filter) is { } station)
         {
             // As the player does: the station goes on air (described as the CLI describes it).
-            Status = Status with { Radio = new RadioInfo(station, station.Describe(), 100) };
+            _status = _status with { Radio = new RadioInfo(station, station.Describe(), 100) };
         }
         else if (cmd == "queue.goto" && request.TryGetProperty("index", out var go) && go.GetInt32() is var jumped
-                 && jumped >= 0 && jumped < Queue.Count)
+                 && jumped >= 0 && jumped < _queue.Count)
         {
-            Queue = [.. Queue.Select(e => e with { Current = e.Index == jumped })];
+            _queue = [.. _queue.Select(e => e with { Current = e.Index == jumped })];
             var run = 0;
-            for (var i = jumped + 1; i < Queue.Count && Queue[i].UpNext; i++)
+            for (var i = jumped + 1; i < _queue.Count && _queue[i].UpNext; i++)
             {
                 run++;
             }
 
-            Status = Status with { QueueIndex = jumped, QueueLength = Queue.Count, Item = Queue[jumped].Item, UpNext = run };
+            _status = _status with { QueueIndex = jumped, QueueLength = _queue.Count, Item = _queue[jumped].Item, UpNext = run };
         }
         else if (cmd == "queue.clear" && !(request.TryGetProperty("upNext", out var upNextOnly) && upNextOnly.ValueKind == JsonValueKind.True))
         {
-            Queue = [];
-            Status = Status with { State = PlayerState.Stopped, QueueIndex = null, QueueLength = 0, Item = null, UpNext = 0, Radio = null };
+            _queue = [];
+            _status = _status with { State = PlayerState.Stopped, QueueIndex = null, QueueLength = 0, Item = null, UpNext = 0, Radio = null };
         }
         else if (cmd == "queue.move" && request.TryGetProperty("from", out var from) && request.TryGetProperty("to", out var to)
-                 && from.GetInt32() is var f && to.GetInt32() is var t && f >= 0 && t >= 0 && f < Queue.Count && t < Queue.Count)
+                 && from.GetInt32() is var f && to.GetInt32() is var t && f >= 0 && t >= 0 && f < _queue.Count && t < _queue.Count)
         {
-            var queue = Queue.ToList();
+            var queue = _queue.ToList();
             var entry = queue[f];
             queue.RemoveAt(f);
             queue.Insert(t, entry);
-            Queue = Renumber(queue);
+            _queue = Renumber(queue);
         }
     }
 
@@ -474,9 +506,14 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
     {
         private readonly StreamReader _reader = new(stream, new UTF8Encoding(false), false, 4096, leaveOpen: true);
         private readonly SemaphoreSlim _write = new(1, 1);
+        private volatile bool _subscribed;
         private int _disposed;
 
-        public bool Subscribed { get; set; }
+        public bool Subscribed
+        {
+            get => _subscribed;
+            set => _subscribed = value;
+        }
 
         public async Task<string?> ReadLineAsync(CancellationToken cancellationToken) => await _reader.ReadLineAsync(cancellationToken);
 
@@ -511,16 +548,19 @@ internal sealed class ScriptedPlayer(DataDirectory data) : IPlayerConnector, IAs
             }
         }
 
-        public async ValueTask DisposeAsync()
+        public ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 1)
             {
-                return;
+                return ValueTask.CompletedTask;
             }
 
-            _reader.Dispose();
-            await stream.DisposeAsync();
+            // Close the underlying stream first so any active ReadLineAsync wakes cleanly; ServeAsync disposes _reader
+            // once its read loop exits so StreamReader.Dispose never races ReadLineAsync across threads.
+            return stream.DisposeAsync();
         }
+
+        public void DisposeReader() => _reader.Dispose();
     }
 
     private sealed class DuplexChannelStream(ChannelReader<byte[]> incoming, ChannelWriter<byte[]> outgoing) : Stream

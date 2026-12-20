@@ -135,7 +135,8 @@ public sealed class PlayerTests : IDisposable
         _player.OutputOpened += (_, _) =>
         {
             // A UI handler may hop to another thread that asks the player something while this one waits for it.
-            reachedPlayerFromAnotherThread = Task.Run(() => _player.State, TestContext.Current.CancellationToken)
+            reachedPlayerFromAnotherThread = Task.Factory.StartNew(
+                    () => _player.State, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)
                 .Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         };
         _player.Load(Song);

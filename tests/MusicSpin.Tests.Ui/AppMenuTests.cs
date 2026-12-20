@@ -605,7 +605,12 @@ public sealed class AppMenuTests
     private static void PressCommand(Window window, Key key, PhysicalKey physical)
     {
         window.KeyPress(key, CommandKey, physical, null);
-        window.KeyRelease(key, CommandKey, physical, null);
+        // A quit shortcut (Ctrl+Q / ⌘Q) can finish closing and disposing the window before KeyRelease runs.
+        if (window.IsVisible)
+        {
+            window.KeyRelease(key, CommandKey, physical, null);
+        }
+
         Gui.Settle();
     }
 
