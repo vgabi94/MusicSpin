@@ -2,7 +2,8 @@
 
 ## Requirements
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download). `global.json` pins 10.0.100 with `rollForward: latestFeature`.
+- [.NET 10 SDK](https://dotnet.microsoft.com/download). `global.json` pins 10.0.100 with `rollForward: major`.
+- A C compiler (MSBuild builds `native/msaudio` automatically via `eng/Native.targets`): MSVC (Visual Studio / Build Tools C++ workload) on Windows, `cc`/GCC on Linux (`gcc-aarch64-linux-gnu` for `linux-arm64`), Xcode Command Line Tools on macOS.
 - FFmpeg 9.x shared libraries at runtime (the helper scripts install the BtbN 9.1 LGPL build), for playback, `info` and the FFmpeg-backed tests: `./eng/get-ffmpeg.sh` (Linux/macOS) or `./eng/get-ffmpeg.ps1` (Windows). See [Getting started → FFmpeg](getting-started.md#ffmpeg).
 - Linux: `libicu`.
 
@@ -16,13 +17,13 @@ dotnet run --project src/MusicSpin.Cli -- info ~/Music/track.flac
 dotnet run --project src/MusicSpin.Cli -- doctor
 ```
 
-`Directory.Build.props` enables nullable reference types, `AnalysisLevel=latest-recommended` and **`TreatWarningsAsErrors`**, so analyzer warnings break the build.
+`Directory.Build.props` enables nullable reference types, `AnalysisLevel=10.0-recommended` and **`TreatWarningsAsErrors`**, so analyzer warnings break the build.
 
 Perf markers (`EnablePerfMarkers`, see [Diagnostics](diagnostics.md#performance-markers)) default on for Debug and off for Release. Public `eng/publish.sh` / `eng/publish.ps1` pass `-p:EnablePerfMarkers=false` either way. An optimized build that includes them is `dotnet build -c Release -p:EnablePerfMarkers=true`.
 
 During development the default data folder is `.usrdata` inside the build output (e.g. `src/MusicSpin.Cli/bin/Debug/net10.0/.usrdata`). To share one data folder between builds, point them at the same folder with `--data-dir` or `MUSICSPIN_DATA_DIR` (see [Data folder](getting-started.md#data-folder)).
 
-**No migrations before the first release.** The library schema (`library.db`) and the `queue.json` format may change freely between development builds; nothing converts old files. When a build changes them, bump `LibraryDatabase.SchemaVersion` / `QueueSnapshot.CurrentVersion`: an older `library.db` then fails with exit 10 ("created by a different MusicSpin version"), and an older `queue.json` is set aside as `queue.json.bad`. Delete `library.db` from the data folder and run `library add` / `library scan` again to rebuild.
+**No automatic migrations.** The library schema (`library.db`) and the `queue.json` format are not converted automatically on a format change. When a change bumps `LibraryDatabase.SchemaVersion` / `QueueSnapshot.CurrentVersion`, an older `library.db` fails with exit 10 ("created by a different MusicSpin version"), and an older `queue.json` is set aside as `queue.json.bad`. Delete `library.db` from the data folder and run `library add` / `library scan` again to rebuild.
 
 ## Tests
 
@@ -40,7 +41,7 @@ dotnet test --solution MusicSpin.slnx -- --timeout 300s       # abort a hung run
 |---|---|
 | `MusicSpin.Tests` | Core: formats, decoder (bit-exact 24-bit PCM, sample-accurate seeking), player, queue, IPC host/client, library (scanner, change detection, move detection and relocate, search, queries, keys and ids, schema version check, data folder), playlists, queue resolution |
 | `MusicSpin.Tests.Cli` | CLI in-process: parsing, `--json`, exit codes, `serve`, library commands, player commands, MCP (in-memory streams). End to end: the real `music-spin` executable spawning detached background players (crash recovery, racing starts, process-group kills, MCP over stdio) |
-| `MusicSpin.Tests.Ui` | Avalonia headless smoke test |
+| `MusicSpin.Tests.Ui` | Avalonia headless UI test suite: view models, services, headless views, per-OS visual snapshots, motion/compositor cost, media controls and taskbar thumbnails |
 
 - Error-path tests carry `[Trait("Category", "Unhappy")]`.
 - FFmpeg-backed tests skip themselves when a compatible FFmpeg 9.x build isn't installed.
@@ -69,7 +70,7 @@ dotnet test --solution MusicSpin.slnx -- --timeout 300s       # abort a hung run
 | `--out DIR` | `-Out` | output root (default `artifacts/publish`) |
 | `--zip` | `-Zip` | also create `musicspin-<version>-<rid>.zip` |
 
-`eng/Publish.props` (imported by the App and CLI projects) turns on these settings whenever a RID is given: `SelfContained`, `PublishSingleFile`, `IncludeNativeLibrariesForSelfExtract` (miniaudio and Skia inside the single file), `EnableCompressionInSingleFile`, embedded PDBs, English-only satellite resources. `TagLibSharp.dll` is excluded from the bundle (LGPL replaceability). On osx RIDs, `publish.sh` also builds `MusicSpin.app` (Info.plist, the app icon, plus an ad-hoc `codesign` when run on macOS). Cross-published osx builds need `codesign --force --deep -s -` before they launch on Apple Silicon. On linux RIDs, both scripts put the app icon next to the executable as `MusicSpin.png` (512 px), for a `.desktop` launcher.
+`eng/Publish.props` (imported by the App and CLI projects) turns on these settings whenever a RID is given: `SelfContained`, `PublishSingleFile`, `IncludeNativeLibrariesForSelfExtract` (miniaudio and Skia inside the single file), `EnableCompressionInSingleFile`, embedded PDBs, English-only satellite resources. `TagLibSharp.dll` is excluded from the bundle (LGPL replaceability). Both scripts also copy `README.md`, the user/agent docs under `docs/` (`README.md`, `getting-started.md`, `cli-reference.md`, `ai-agents.md`, `mcp.md`, `library.md`, `playback.md`, `diagnostics.md`), and the license files (`LICENSE`, `LICENSE-EXCEPTION.txt`, `THIRD-PARTY-NOTICES.md`) into the package folder (contributor docs `architecture.md`, `building.md`, `licensing.md`, plus `docs/images/`, `docs/design/`, and `SECURITY.md`, stay repo-only). On osx RIDs, `publish.sh` also builds `MusicSpin.app` (Info.plist, the app icon, plus an ad-hoc `codesign` when run on macOS). Cross-published osx builds need `codesign --force --deep -s -` before they launch on Apple Silicon. On linux RIDs, both scripts put the app icon next to the executable as `MusicSpin.png` (512 px), for a `.desktop` launcher.
 
 FFmpeg is copied as the real versioned libraries only (`libavcodec.so.63`, `avcodec-63.dll`, ...), with its license, and without symlink duplicates.
 
@@ -111,9 +112,9 @@ Only the `.ico`, the 64 px PNG and the 128 px PNG are Avalonia resources. The ma
 
 - reads the version from `<Version>` in `Directory.Build.props`. A `v*` tag must match it (`v0.2.0` for `0.2.0`), or the run fails before building;
 - publishes all six RIDs with `--download-ffmpeg`, each on a runner of its OS (the arm64 packages are built on x64 runners; the macOS ones on macOS, so they get code signed);
-- smoke-tests the RIDs that match the runner from a temporary folder: checks that the desktop executable sits next to `music-spin`, runs `doctor`, `library add/scan/stats` on the test fixtures, and checks that `.usrdata/settings.json` and `library.db` appear next to the executable;
+- smoke-tests the RIDs that match the runner from a temporary folder: checks that the desktop executable sits next to `music-spin`, runs `doctor`, `library add/scan/stats` on the test fixtures, and checks that `.usrdata/settings.json`, `library.db`, `README.md` and the user/agent `docs/*.md` files are present (and that contributor docs, `docs/images/`, `docs/design/` and `SECURITY.md` are omitted);
 - uploads one `musicspin-<version>-<rid>.tar.gz` per RID as a build artifact (tar keeps executable bits and the `.app` bundle; kept for 14 days);
-- on a `v*` tag only, once all six packages succeed: creates a **draft** GitHub release titled `MusicSpin <version>`, with the six archives attached and generated release notes. A version with a `-` suffix (`0.2.0-beta.1`) is marked as a pre-release. Re-running the workflow for the same tag replaces the files on the draft; if that release is already published, the job fails and leaves it alone.
+- on a `v*` tag only, once all six packages succeed: generates `SHA256SUMS.txt` and creates a **draft** GitHub release titled `MusicSpin <version>`, with the six archives and `SHA256SUMS.txt` attached and generated release notes. A version with a `-` suffix (`0.2.0-beta.1`) is marked as a pre-release. Re-running the workflow for the same tag replaces the files on the draft; if that release is already published, the job fails and leaves it alone.
 
 It never creates tags, never publishes a release and does not sign anything. To release: set `<Version>` in `Directory.Build.props` on `main` — that property is the only edit a bump makes — push the matching tag (`git tag v0.2.0 && git push origin v0.2.0`), then review the draft on GitHub and publish it. The CLI, About, MCP, and the publish scripts (including the generated macOS `Info.plist`) read the version the build stamped. Doc samples say `<version>`, and the About snapshots show a fixed stand-in. **Planned:** Windows signing, macOS signing and notarization.
 

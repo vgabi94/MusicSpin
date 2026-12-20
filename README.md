@@ -34,13 +34,13 @@ It plays your files straight from your existing folders without ever modifying t
 
 ### Desktop App & Turntable Experience
 
-- **Turntable Now Playing view:** Choose from 7 deck designs (*Classic*, *Walnut & Brass*, *Brushed Aluminium*, *Carbon Signal*, *Piano Black & Chrome*, *Linear Tracking*, *Smoked Acrylic*), animated vinyl-to-platter transitions, selectable speeds (`16⅔`, `33⅓`, `45` RPM), and adjustable visual spin scaling without changing playback speed.
+- **Turntable Now Playing view:** Choose from 7 deck designs (*Classic*, *Walnut & Brass*, *Brushed Aluminium*, *Carbon Signal*, *Piano Black & Chrome*, *Linear Tracking*, *Smoked Acrylic*), animated vinyl-to-platter transitions, continuous record speed (`1`–`78` RPM with `16⅔`, `33⅓`, `45`, and `78` RPM presets), and rotational vinyl blur above 17 RPM — without changing playback speed.
 - **Light & dark themes with dynamic accents:** Automatically derives contrast-checked accent colors from the playing album's cover art.
 - **Player bar & live visualizer:** Scrub bar, volume slider (percentage or decibel scale), active output/format badges, and a real-time 16-band spectrum analyzer.
 - **Native OS integration:** Media keys and system Now Playing controls on Windows (SMTC and taskbar thumbnail buttons), macOS (Now Playing), and Linux (MPRIS), plus a system tray icon while playing.
 
 <p align="center">
-  <img src="docs/images/turntable-dark.png" alt="Turntable settings showing speed, visual spin, vinyl transition, and the seven selectable deck designs." width="600">
+  <img src="docs/images/turntable-dark.png" alt="Turntable settings showing record speed, vinyl transition, and the seven selectable deck designs." width="600">
 </p>
 
 ### Library, Playlists & Radio
@@ -85,7 +85,7 @@ Prebuilt portable `.tar.gz` archives are available on the **[GitHub Releases](ht
 2. **macOS only:** Install FFmpeg 9 (`brew install ffmpeg`). Because releases are not yet signed or notarized, move `MusicSpin.app` out of `Downloads` or run `xattr -dr com.apple.quarantine MusicSpin.app` if macOS blocks launching or writing `.usrdata/`.
 3. Launch `MusicSpin` (or `MusicSpin.app`) and select a music folder, or check your environment in a terminal with `music-spin doctor`.
 
-> **Portable layout:** Copy or move the unpacked folder to bring your library, playlists, and settings (`.usrdata/`) along with it. On macOS, `.usrdata/` sits next to `MusicSpin.app`. `TagLibSharp.dll` and `ffmpeg/` remain separate files beside the executables so you can swap in your own compatible LGPL builds. See [Getting started](docs/getting-started.md) for details.
+> **Portable layout:** Copy or move the unpacked folder to bring your library, playlists, and settings (`.usrdata/`) along with it. On macOS, `.usrdata/` sits next to `MusicSpin.app`. `TagLibSharp.dll` and `ffmpeg/` remain separate files beside the executables so you can swap in your own compatible LGPL builds, and `README.md` + `docs/` are bundled offline for users and AI agents. Release archives include `SHA256SUMS.txt` on the Releases page. See [Getting started](docs/getting-started.md) for details.
 
 ---
 
@@ -93,7 +93,7 @@ Prebuilt portable `.tar.gz` archives are available on the **[GitHub Releases](ht
 
 ### Prerequisites
 
-- **[.NET 10 SDK](https://dotnet.microsoft.com/download)** (`global.json` pins `10.0.100` with `rollForward: latestFeature`).
+- **[.NET 10 SDK](https://dotnet.microsoft.com/download)** (`global.json` pins `10.0.100` with `rollForward: major`).
 - **A C compiler** (MSBuild automatically compiles the native `msaudio` audio layer during build and publish):
   - **Windows:** Visual Studio or [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/) with the **Desktop development with C++** workload.
   - **Linux:** `cc` / GCC (no ALSA or PulseAudio dev headers needed; for cross-building `linux-arm64`, install `gcc-aarch64-linux-gnu`).
@@ -118,7 +118,7 @@ cd MusicSpin
 ./eng/publish.ps1 -DownloadFFmpeg
 ```
 
-This creates a ready-to-run portable folder in `artifacts/publish/<rid>/` containing `MusicSpin` (`MusicSpin.app` on macOS), `music-spin`, `TagLibSharp.dll`, `ffmpeg/` (on Windows and Linux), and the license files. On macOS, run `brew install ffmpeg` so FFmpeg 9 is available at runtime.
+This creates a ready-to-run portable folder in `artifacts/publish/<rid>/` containing `MusicSpin` (`MusicSpin.app` on macOS), `music-spin`, `MusicSpin.png` (on Linux), `TagLibSharp.dll`, `ffmpeg/` (on Windows and Linux), `README.md`, `docs/`, and the license files (`LICENSE`, `LICENSE-EXCEPTION.txt`, `THIRD-PARTY-NOTICES.md`). On macOS, run `brew install ffmpeg` so FFmpeg 9 is available at runtime.
 
 ### Build, run, and test during development
 
@@ -218,6 +218,7 @@ Full client configurations and the tool reference are in [MCP server](docs/mcp.m
 - **Logs:** Background player logs are written to `.usrdata/player.log`, and desktop app errors/crashes to `.usrdata/app.log`.
 - **Common fixes:** See [Diagnostics → Common problems](docs/diagnostics.md#common-problems).
 - **Bugs & contributions:** Open an issue or pull request on [GitHub](https://github.com/vgabi94/MusicSpin/issues). Contributions are accepted under the project's license below.
+- **Security:** Please report security vulnerabilities privately rather than in public issues — see [SECURITY.md](SECURITY.md).
 
 ---
 

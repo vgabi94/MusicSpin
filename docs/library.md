@@ -12,7 +12,7 @@ Library: 5 track(s), 2 album(s), 2 artist(s).
 
 ## Folders
 
-- `library add <folder>` stores the absolute folder path. A folder inside an existing library folder is reported as `covered` and not added. Existing library folders *inside* the new one are absorbed (listed in `absorbed`); the next scan moves their tracks to the new root.
+- `library add <folder>` stores the absolute folder path. A folder inside an existing library folder is reported as `covered` and not added. Existing library folders *inside* the new one are absorbed immediately (listed in `absorbed`), reassigning their tracks to the new root.
 - `library remove <folder>` removes the folder and its tracks from the database.
 - `library folders` lists them with `exists`, `trackCount`, `added` and `lastScan`.
 
@@ -121,11 +121,11 @@ A track or playlist id that is not a GUID is exit **2 `usage`**; a well-formed G
 
 ### Schema version
 
-The database records a **schema version** (LiteDB user version, currently **2**). Until the first release there are **no migrations**: the schema may change freely between development builds. A `library.db` written with another schema version is refused with exit **10 `library_corrupt`** ("created by a different MusicSpin version"; nothing is changed). Delete `library.db` from the data folder (your music files are untouched; playlists saved in the library are lost), then `library add` your folders again and `library scan`.
+The database records a **schema version** (LiteDB user version, currently **2**). There are currently **no automatic migrations**: a `library.db` written with another schema version is refused with exit **10 `library_corrupt`** ("created by a different MusicSpin version"; nothing is changed). Delete `library.db` from the data folder (your music files are untouched; playlists saved in the library are lost), then `library add` your folders again and `library scan`.
 
 ### Watching
 
-`library watch [--debounce-ms 2000]` uses a FileSystemWatcher on every library folder (file and folder names, last write, size; subfolders included). After a quiet period it runs the same incremental scan. A watcher buffer overflow also triggers a rescan. Each event is printed as one line (`watching`, `scan`, `error`). It runs until Ctrl+C. The desktop app does not watch yet (`watchLibrary` in settings.json is reserved).
+`library watch [--debounce-ms 2000]` uses a FileSystemWatcher on every library folder (file and folder names, last write, size; subfolders included). After a quiet period it runs the same incremental scan. A watcher buffer overflow also triggers a rescan. Each event is printed as one line (`watching`, `scan`, `error`, `stopped`). It runs until Ctrl+C. In the desktop app, **Settings › Library › Watch folders** (`watchLibrary` in `settings.json`) runs the same watcher while the app is open.
 
 ### Timings
 
@@ -321,7 +321,7 @@ $ music-spin library check --json
 
 ## Concurrency
 
-Only one process writes the library at a time (`library.lock` in the data folder). A second writer gets exit **11 `library_locked`**. Readers (`tracks`, `search`, ...) can run while a scan is in progress.
+`library.lock` in the data folder coordinates access as a cross-process reader-writer lock. Multiple readers (`tracks`, `search`, ...) can run concurrently with each other, while writers (`library scan`, `library add`, ...) hold an exclusive lock. A second writer, or a reader that waits past the lock timeout while a scan is writing, gets exit **11 `library_locked`**.
 
 ## Favorites
 

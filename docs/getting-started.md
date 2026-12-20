@@ -2,7 +2,7 @@
 
 ## Download
 
-A preview release is on the [Releases page](https://github.com/vgabi94/MusicSpin/releases). Download `musicspin-<version>-<rid>.tar.gz` and unpack it into a folder. `<rid>` is one of `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. Windows and Linux packages include FFmpeg 9.1 in `ffmpeg/`. macOS packages do not: install FFmpeg 9 yourself (see [FFmpeg](#ffmpeg)). On macOS the app is `MusicSpin.app`.
+Prebuilt releases are on the [Releases page](https://github.com/vgabi94/MusicSpin/releases) (along with `SHA256SUMS.txt` for verifying downloads). Download `musicspin-<version>-<rid>.tar.gz` and unpack it into a folder. `<rid>` is one of `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` and `osx-arm64`. Windows and Linux packages include FFmpeg 9.1 in `ffmpeg/`. macOS packages do not: install FFmpeg 9 yourself (see [FFmpeg](#ffmpeg)). On macOS the app is `MusicSpin.app`.
 
 You can also build a portable folder: `./eng/publish.sh` (Linux and macOS) or `./eng/publish.ps1` (Windows). See [Building](building.md).
 
@@ -16,9 +16,11 @@ MusicSpin is portable. Unpack it anywhere (`~/Apps`, `D:\Tools`, a USB stick). I
 MusicSpin/
 ├── music-spin(.exe)            CLI, self-contained single file
 ├── MusicSpin(.exe)             desktop app, self-contained single file (macOS: MusicSpin.app)
+├── MusicSpin.png               on Linux: 512 px app icon for a .desktop launcher
 ├── TagLibSharp.dll             LGPL tag library, kept outside the single file so it can be replaced
 ├── ffmpeg/                     LGPL FFmpeg 9.1 shared libraries, when the package includes them
-├── LICENSE, THIRD-PARTY-NOTICES.md
+├── README.md, docs/            overview and offline markdown docs (CLI, AI agents, MCP, library, playback)
+├── LICENSE, LICENSE-EXCEPTION.txt, THIRD-PARTY-NOTICES.md
 └── .usrdata/                   the data folder, created on first use (see below)
 ```
 
@@ -37,7 +39,7 @@ MusicSpin keeps everything it writes (settings, the library database, the backgr
 .usrdata/
 ├── settings.json      user settings (see below)
 ├── library.db         LiteDB music library
-├── library.lock       cross-process write lock for the library
+├── library.lock       cross-process reader-writer lock for the library
 ├── covers/            cached album covers, one folder per album id (see library.md#cover-art)
 ├── player.sock        background player endpoint (Unix socket, mode 0600; a named pipe on Windows)
 ├── player.json        running player info: pid, endpoint, version, output (0600)
@@ -78,7 +80,7 @@ Created with defaults by `doctor` (or by the first command that writes):
 | Key | Default | Used by |
 |---|---|---|
 | `schemaVersion` | `1` | settings format version |
-| `volume` | `1.0` | initial volume of the background player and of `play --foreground` (unless `--volume` is given) |
+| `volume` | `1.0` | initial volume of a newly started background player (unless `--volume` is given). `play --foreground` defaults to `1.0` and does not read `settings.json` |
 | `repeat` | `"off"` | repeat mode (`off`, `one`, `all`) of a newly started background player. Written by `music-spin repeat <mode>` and the MCP `repeat` tool. An unknown value means `off` |
 | `shuffle` | `false` | shuffle mode of a newly started background player. Written by `music-spin shuffle <mode>` and the MCP `shuffle` tool |
 | `playerIdleTimeoutSeconds` | `900` | the background player exits after this long when it is stopped (or the queue has ended) and no client is subscribed. `0` means never. A paused player does not time out |
@@ -88,8 +90,20 @@ Created with defaults by `doctor` (or by the first command that writes):
 | `outputDevice` | `null` | the device a player the App starts plays through (Settings › Audio; `null` is the system default). The CLI uses `--device` |
 | `exclusiveMode` | `false` | a player the App starts opens its device exclusively (Settings › Audio). The CLI uses `--exclusive` |
 | `normalization` | `"off"` | volume levelling of a newly started background player: `off`, `auto`, `track` or `album` (see [Playback](playback.md#volume-levelling-replaygain--r128)). Written by `music-spin normalize` and Settings › Audio › Volume levelling. An unknown value means `off` |
+| `normalizationTargetLufs` | `-18` | target loudness for volume levelling, in LUFS (`-30`..`-8`, clamped) |
+| `normalizationPreampDb` | `0` | pre-amp added to volume levelling gains, in dB (`-12`..`+12`, clamped) |
+| `equalizerEnabled` | `false` | 10-band graphic equalizer on/off for a newly started player (Settings › Equalizer, `music-spin eq`) |
+| `equalizerGains` | `null` | ten band gains in dB (`-12`..`+12`, lowest band first; `null` = all 0) |
+| `equalizerPreampDb` | `0` | equalizer manual pre-amp in dB (`-12`..`+12`, before automatic headroom) |
+| `equalizerPreset` | `"flat"` | active equalizer preset name, or `null` for custom gains |
+| `equalizerPresets` | `null` | map of user-saved equalizer presets (name → 10 gains, up to 64) |
+| `theme` | `"dark"` | desktop app theme: `"dark"` or `"light"` (Settings › Appearance) |
+| `motion` | `"smooth"` | desktop app animation mode: `"smooth"`, `"fast"`, or `"none"` (Settings › Appearance) |
+| `turntableDesign` | `"classic"` | active turntable deck design id (Settings › Turntable) |
 | `recordSpeedRpm` | `33.333` | how fast the App's records turn, in rpm: `1`..`78` (Settings › Turntable › Speed, with `16⅔`, `33⅓`, `45` and `78` presets), clamped |
 | `vinylTransition` | `true` | choosing an album in the App carries its record onto the deck before it plays (Settings › Turntable). `false` plays it at once |
+| `shelfTilt` | `58` | 3D Shelf view tilt angle in degrees (`20`..`80`, Settings › Shelf) |
+| `shelfDepth` | `40` | 3D Shelf view perspective depth (`0`..`100`, Settings › Shelf) |
 | `volumeInDecibels` | `false` | the App's player bar shows the volume in dB on a loudness bar, 0 to −60 dB spread evenly (Settings › Audio). Only the display: `volume` stays linear |
 | `watchLibrary` | `false` | the App scans after changes in the library folders while it runs (Settings › Library). The CLI uses `library watch` |
 
@@ -151,8 +165,8 @@ $ music-spin info "Music/Nils Frahm/Spaces/02 Says.flac"
   track: 2
 
 $ music-spin albums
-Hania Rani - Esja (2019)  2 track(s), flac  [857ab3589bbfbc36852283c9a2c33962]
-Nils Frahm - Spaces (2013)  3 track(s), flac, hi-res  [e2d8a2d1158ba9e8d717d254157ee9c5]
+Hania Rani - Esja (2019)  2 track(s), flac  [857ab358-9bbf-8c36-8522-83c9a2c33962]
+Nils Frahm - Spaces (2013)  3 track(s), flac, hi-res  [9f1c0d6e-3b52-8a47-b1d0-6c2e9a7f4b13]
 (1-2 of 2)
 ```
 
