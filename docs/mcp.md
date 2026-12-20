@@ -13,7 +13,7 @@ MCP client ──stdio (JSON-RPC)──▶ music-spin mcp ──local socket / n
 - **Transport:** stdio only. The client launches `music-spin mcp` as a child process and talks JSON-RPC over its stdin/stdout. There is no HTTP/SSE transport and no network listener.
 - **Server info:** name `music-spin`, title `MusicSpin`, the version of the build. Capabilities: `tools` and `logging`. The server sends *instructions* that tell the model how to use the tools.
 - **Same player and library as the CLI.** The tools call the same code as the CLI commands, against the data folder of that `music-spin` executable (by default `.usrdata` next to it; see [Data folder](getting-started.md#data-folder)). An agent can mix MCP tools and shell commands, and a person can run `music-spin status` in a terminal while an agent plays music.
-- **Starting the player:** `play` and `queue_add` start the background player if needed. The other playback tools need a running player and fail with `player_not_running` otherwise. The `mcp` options `--backend auto|null`, `--device <id|name>` and `--exclusive` apply when a tool starts the player.
+- **Starting the player:** `play`, `radio`, `queue_add`, and (when a saved queue exists) `resume` start the background player if needed. The other playback tools need a running player and fail with `player_not_running` otherwise. The `mcp` options `--backend auto|null`, `--device <id|name>` and `--exclusive` apply when a tool starts the player.
 - **Lifetime:** the player is fully detached. When the client stops the MCP server (by closing stdin or killing the process tree), **music keeps playing**. Use the `quit_player` tool or `music-spin quit` to stop it. The player also exits by itself after the idle timeout when it is stopped.
 - **Concurrency:** requests may be processed concurrently. If the client closes stdin while a request is in flight, that request is dropped without a response.
 
@@ -114,9 +114,9 @@ Older 0.x versions read a name-keyed `mcpServers` map from the project's `.grok/
 - `--device` / `--exclusive`: output used when the player starts.
 - `--data-dir <folder>` or `MUSICSPIN_DATA_DIR` (optional): use `<folder>` itself as the data folder instead of the default. To share the library and player with your terminal, point both at the same folder, or just use the same executable.
 
-### Verified on this machine
+### Example stdio session
 
-A complete stdio session against a published linux-x64 build (`/workspace/MusicSpin/artifacts/publish/linux-x64/music-spin`). `<version>` is the build's version and `<commit>` is its source revision:
+A complete stdio session against a published linux-x64 build. `<version>` is the build's version and `<commit>` is its source revision:
 
 ```console
 $ printf '%s\n' \
@@ -136,7 +136,7 @@ $ printf '%s\n' \
 |---|---|:-:|---|
 | `play` | `files` (string[]), `album`, `artist`, `genre` (string or string[]), `search`, `title`, `albumContains`, `artistContains`, `playlist` (strings), `favorites` (false), `shuffle` (false), `seed` (int) | | Replace the queue and play; starts the player if needed. Give one source: `files`, `album` (optionally with `artist`), `artist`, `genre` (optionally with `artist`; exact genre names as in `radio`, any of them, album artist then year order, no cap; none: `not_found`; another type than a string or string array: `usage`), `playlist`, `favorites` (newest first, no cap; none: `not_found`), or a query (`search` and/or `title`/`albumContains`/`artistContains`, combined; queued in library order, up to 10,000, with a `warnings` entry giving the total when more match). Missing playlist entries are left out and reported in `warnings`. `shuffle: true` turns the player's shuffle mode on for the new queue. Returns the player status |
 | `radio` | `recent` (int: start recent station N again) or `station` (a saved station's name), instead of filters (`usage` when combined); `artists`, `albums`, `genres`, `years` (`"1959"`, `"1990-1999"`), `formats`, `searches` (string[]); `hires` (false); `favorites` (false: only favorite tracks, narrowing the other filters); `preferFavorites` (false: favorites 3× as likely, without limiting the station to them); `excludeArtists`, `excludeAlbums`, `excludeGenres`, `excludeYears`, `excludeFormats`, `excludeSearches` (string[]) | | Endless random playback of the library, narrowed by the filters (each list ORed, different filters ANDed; any `exclude*` match leaves a track out, even if an include matches; unknown excluded names are ignored; same matching as the [`radio` command](cli-reference.md#radio)). Starts the player if needed. Returns the status with `queueMode: "radio"`, `radio.description`, `radio.poolSize`, `playerStarted`. Nothing matches (or the excludes leave nothing) or unknown include artist/album: `not_found`; bad years or empty values: `usage`. `radio_end` ends it and keeps the queue; `play` and `queue_clear` (without `upNext`) replace it; `shuffle` is `invalid_state` while it plays |
-| `queue_add` | same as `play`, plus `position`: `end` (default), `next`, `upnext` | | Add to the queue; starts the player (stopped) if needed. `end` appends; `next` plays the tracks right after the current one, `upnext` after the tracks already added to play next ([Up next](playback.md#up-next)). While radio plays every addition is up next. Unknown position: `usage` |
+| `queue_add` | same as `play` except `genre`, plus `position`: `end` (default), `next`, `upnext` | | Add to the queue; starts the player (stopped) if needed. `end` appends; `next` plays the tracks right after the current one, `upnext` after the tracks already added to play next ([Up next](playback.md#up-next)). While radio plays every addition is up next. Unknown position: `usage` |
 | `pause` | – | | Pause playback |
 | `resume` | – | | Resume (or start) the current entry. With no player running but a saved queue: starts the player, which continues where the last one stopped (`playerStarted: true`); otherwise `player_not_running` |
 | `toggle` | – | | Pause when playing, otherwise resume |
@@ -148,7 +148,7 @@ $ printf '%s\n' \
 | `status` | – | ✓ | Player status, or `{"running":false,"message":...}` when no player runs (not an error) |
 | `queue` | `offset` (0), `limit` (50) | ✓ | List the queue |
 | `radio_end` | | | End the radio station and keep playing: the current track plays on without a gap and the up-next tracks follow as a normal queue; the station's picks go. A no-op when no station is on air. Returns the status |
-| `radio_stations` | | read-only | The recent stations (the last 6 started, newest first) and the saved ones: `{recent: [{filter, description, startedAt}], saved: [{name, filter, description, savedAt}]}` |
+| `radio_stations` | | ✓ | The recent stations (the last 6 started, newest first) and the saved ones: `{recent: [{filter, description, startedAt}], saved: [{name, filter, description, savedAt}]}` |
 | `radio_save` | `name`; `recent` (int, 1 = newest); `replace` (false) | | Save the station on air, or recent station N, under a name (case-insensitive). Taken name without `replace`, or nothing on air: `invalid_state` |
 | `radio_delete` | `name` | | Delete a saved station. Unknown: `not_found` |
 | `queue_clear` | `upNext` (false) | | Stop and empty the queue; with `upNext`, only remove the up-next tracks (playback goes on, radio too) |

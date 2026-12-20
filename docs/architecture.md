@@ -7,6 +7,8 @@ MusicSpin.slnx
 ├── src/
 │   ├── MusicSpin.Core   Playback engine (no UI dependencies)
 │   │   ├── Audio/       IAudioDecoder, IAudioDecoderFactory, IAudioOutput, IAudioOutputProvider, PcmFormat, KnownFormats
+│   │   ├── Diagnostics/ Perf, PerfTrace (ActivitySource + Meter operation markers, compiled out in public Release builds)
+│   │   ├── Equalization/ 10-band graphic equalizer (biquads, presets, headroom, settings)
 │   │   ├── Metadata/    TrackInfo (codec, sample rate, bit depth, channels, duration, tags, IsHiRes)
 │   │   ├── Playback/    IPlayer + Player (play/pause/stop/seek/volume, events), QueuePlayer (queue, next/prev, skips)
 │   │   ├── Remote/      background player: PlayerHost (server), PlayerClient, PlayerProtocol (JSON lines), transports
@@ -28,8 +30,8 @@ eng/                         get-ffmpeg.sh/.ps1, publish.sh/.ps1, Publish.props
 
 | Project | Kind | Depends on |
 |---|---|---|
-| `MusicSpin.Core` | class library, **no UI dependencies** | FFmpeg.AutoGen, native msaudio (miniaudio), LiteDB, TagLib# |
-| `MusicSpin.App` | Avalonia 12 desktop app, executable `MusicSpin` | Core, CommunityToolkit.Mvvm, Avalonia.Fonts.Inter |
+| `MusicSpin.Core` | class library, **no UI dependencies** | FFmpeg.AutoGen, native msaudio (miniaudio + libsamplerate), LiteDB, TagLib# |
+| `MusicSpin.App` | Avalonia 12 desktop app, executable `MusicSpin` | Core, CommunityToolkit.Mvvm, Svg.Controls.Avalonia, Tmds.DBus.Protocol, Avalonia.Fonts.Inter (bundled IBM Plex Sans for UI) |
 | `MusicSpin.Cli` | console app, executable `music-spin` | Core, System.CommandLine, ModelContextProtocol.Core |
 | `MusicSpin.Tests` | xUnit v3: Core unit tests, FFmpeg integration tests, player/IPC tests | Core |
 | `MusicSpin.Tests.Cli` | xUnit v3: in-process CLI tests (parsing, `--json`, exit codes, serve, library, player, MCP) and end-to-end tests with the real `music-spin` executable and detached players | Cli |
@@ -64,7 +66,7 @@ Shared build settings: `Directory.Build.props` (net10.0, nullable, `TreatWarning
 
 ## Background player and IPC
 
-The background player lives in Core (`MusicSpin.Core.Remote`), so the CLI and, later, the desktop app share it.
+The background player lives in Core (`MusicSpin.Core.Remote`), so the CLI and desktop app share it.
 
 | Type | Role |
 |---|---|
@@ -86,7 +88,7 @@ The background player lives in Core (`MusicSpin.Core.Remote`), so the CLI and, l
 
 ### Data folder
 
-All state is in the data folder (by default `.usrdata` next to the executable; see [Data folder](getting-started.md#data-folder) for the rules and the override). **No migrations before the first release:** `library.db` (LiteDB user version) and `queue.json` (`version`) carry a format version, and the schema may change freely between development builds. A file with another version is refused, not converted: the library fails with exit 10 (delete `library.db` from the data folder and rescan), the player sets `queue.json` aside as `queue.json.bad`. The library uses a cross-process write lock (`library.lock`). The player uses `player.lock` (one player per data folder), `player.json` (discovery info), `player.sock` and `player.log`. The desktop app writes unexpected failures and crashes to `app.log`. Cached album covers are in `covers/`, which can be deleted at any time ([Cover art](library.md#cover-art)). Nothing is written outside the data folder, except the .NET single-file extraction of native libraries and the socket fallback path for very long data-folder paths.
+All state is in the data folder (by default `.usrdata` next to the executable; see [Data folder](getting-started.md#data-folder) for the rules and the override). **No automatic migrations:** `library.db` (LiteDB user version) and `queue.json` (`version`) carry a format version. A file with another version is refused, not converted: the library fails with exit 10 (delete `library.db` from the data folder and rescan), the player sets `queue.json` aside as `queue.json.bad`. The library uses a cross-process reader-writer lock (`library.lock`). The player uses `player.lock` (one player per data folder), `player.json` (discovery info), `player.sock` and `player.log`. The desktop app writes unexpected failures and crashes to `app.log`. Cached album covers are in `covers/`, which can be deleted at any time ([Cover art](library.md#cover-art)). Nothing is written outside the data folder, except the .NET single-file extraction of native libraries and the socket fallback path for very long data-folder paths.
 
 ## Desktop app
 
@@ -370,8 +372,7 @@ src/MusicSpin.App/
   the draft and gives its size, read with `RadioPool` 250 ms after the tags or the search last changed (on the app's
   clock); until then it says "Counting…" and Start waits, so it never goes by another draft's size. That count runs in
   the background: a busy library leaves it owed (`OwedReads`), with no notice, until the library's next check. It starts the draft, switches to
-  it, or, while the draft is on air, ends radio (`queue.set` with the current track at its position and the up-next
-  entries) and shows the next three picks (the queue drawer's). A new station on air, from here or the CLI, becomes
+  it, or, while the draft is on air, ends radio (`radio.end`, keeping the current track and up-next entries) and shows the next three picks (the queue drawer's). A new station on air, from here or the CLI, becomes
   the draft.
 - **Spin clock.** One `SpinClock` drives every visible record of the playing album, at Settings › Turntable › Speed
   (`recordSpeedRpm`, 1–78 rpm, 33⅓ by default, with 16⅔, 33⅓, 45 and 78 rpm presets), spinning up and down like a
@@ -440,7 +441,7 @@ src/MusicSpin.App/
   playing when the window closes. "In use now" is `status.output`. The player bar's Exclusive switch (#191) uses
   `ToggleExclusiveCommand` and waits while the player restarts. When the user requests exclusive mode and
   `status.output` reports shared mode, a warning icon replaces the switch track. The tooltip gives the player's reason.
-- **Settings › Audio › Equalizer.** `EqualizerViewModel` keeps a `GraphicEqualizer` of its own as the model (from
+- **Settings › Equalizer.** `EqualizerViewModel` keeps a `GraphicEqualizer` of its own as the model (from
   settings.json at start): a change is made to it, shown and sent to a running player as the matching `eq`
   (`PlayerViewModel.SetEqualizerAsync`), then saved (`EqualizerSettings.ApplyTo`, with the user's presets) so a player
   started later reads the same. It follows `status.equalizer` (the CLI may change it), but not mid-drag or while its own
@@ -530,7 +531,7 @@ src/MusicSpin.App/
 
 - `AppHarness`: the main window through `AppComposition` over a temporary data folder, a library scanned from fixture
   files, an in-process background player (`InProcessPlayer`, fake decoders, silent output) and a `FakeTimeProvider`;
-- `ScriptedPlayer`: a fake player on the real transport that answers `status`, records requests, pushes events and
+- `ScriptedPlayer`: an in-memory fake player over paired duplex streams (`DuplexChannelStream.CreatePair()` passed to `PlayerClient.Connect`) that answers `status`, records requests, pushes events and
   fails commands on request (player view model tests, and the window with `AppOptions.Scripted`, where it also takes
   over seeks and volume changes like a real player);
 - `Snapshots`: compares frames with approved baselines in `Snapshots/`, with a tolerance; on a mismatch it writes the
