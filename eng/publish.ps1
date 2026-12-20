@@ -7,7 +7,7 @@
   ./eng/publish.ps1 -All -CliOnly
 .NOTES
   Layout of <Out>/<rid>/: music-spin(.exe), MusicSpin(.exe), TagLibSharp.dll (LGPL, kept replaceable),
-  ffmpeg/ (LGPL FFmpeg shared libraries, optional), README.md, docs/ (markdown documentation), LICENSE,
+  ffmpeg/ (LGPL FFmpeg shared libraries, optional), README.md, docs/ (user & AI agent markdown docs), LICENSE,
   LICENSE-EXCEPTION.txt, THIRD-PARTY-NOTICES.md; on Linux also MusicSpin.png (the app icon, for a .desktop launcher).
   Data goes to .usrdata/ on first run.
   macOS .app bundles are produced by publish.sh on macOS (needs codesign).
@@ -112,7 +112,9 @@ foreach ($r in $Rid) {
     Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE'), (Join-Path $root 'LICENSE-EXCEPTION.txt'), (Join-Path $root 'THIRD-PARTY-NOTICES.md') $dest
     $docsDest = Join-Path $dest 'docs'
     New-Item -ItemType Directory -Force -Path $docsDest | Out-Null
-    Get-ChildItem (Join-Path $root 'docs') -File -Filter '*.md' | Copy-Item -Destination $docsDest
+    foreach ($doc in 'README.md', 'getting-started.md', 'cli-reference.md', 'ai-agents.md', 'mcp.md', 'library.md', 'playback.md', 'diagnostics.md') {
+        Copy-Item (Join-Path $root "docs/$doc") $docsDest
+    }
     Get-ChildItem $dest -Filter *.pdb | Remove-Item
     Get-ChildItem $dest | Format-Table Name, Length -AutoSize | Out-String | Write-Host
     if ($Zip) {

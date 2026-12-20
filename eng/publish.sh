@@ -185,7 +185,9 @@ for rid in "${rids[@]}"; do
   if $download_ffmpeg && [[ -z "$ffmpeg_dir" ]]; then download_ffmpeg_for "$rid" "$dest/ffmpeg"; fi
   cp "$root/README.md" "$root/LICENSE" "$root/LICENSE-EXCEPTION.txt" "$root/THIRD-PARTY-NOTICES.md" "$dest/"
   mkdir -p "$dest/docs"
-  cp "$root/docs/"*.md "$dest/docs/"
+  for doc in README.md getting-started.md cli-reference.md ai-agents.md mcp.md library.md playback.md diagnostics.md; do
+    cp "$root/docs/$doc" "$dest/docs/"
+  done
   find "$dest" -maxdepth 1 -name '*.pdb' -delete
   ls -la "$dest"
   if $zip; then

@@ -21,14 +21,14 @@ These pages describe what the code does **today**. Anything not implemented yet 
 | [AI agents](ai-agents.md) | JSON conventions, a background-player workflow, the `serve` JSON-lines protocol |
 | [MCP server](mcp.md) | `music-spin mcp`: transport, client configuration (Claude Desktop, Cursor, Grok CLI, ...), tools and errors |
 
-## For contributors
+## For contributors *(repository only; omitted from release archives)*
 
 | Page | What it covers |
 |---|---|
 | [Architecture](architecture.md) | Projects, Core/App/Cli layering, the audio pipeline, IPC design, the data folder |
 | [Building](building.md) | Build, test, publish scripts, the trimming decision, CI and release workflows |
 | [Licensing](licensing.md) | GPL-3.0-or-later and its Svg.Custom exception, plus the LGPL obligations for FFmpeg and TagLib# |
-| [UI design](design/README.md) | The HTML mockup the desktop app is built from, and how to open it *(repository only; omitted from release archives)* |
+| [UI design](design/README.md) | The HTML mockup the desktop app is built from, and how to open it |
 
 ## Platform status
 
