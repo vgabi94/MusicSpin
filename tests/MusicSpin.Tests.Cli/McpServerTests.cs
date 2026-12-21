@@ -82,7 +82,16 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.True(props.TryGetProperty("album", out _));
         Assert.True(props.TryGetProperty("genre", out _));
         Assert.True(props.TryGetProperty("shuffle", out _));
+        var queueAdd = tools.Single(t => t.Name == "queue_add");
+        Assert.True(queueAdd.JsonSchema.GetProperty("properties").TryGetProperty("genre", out _));
         Assert.True(tools.Single(t => t.Name == "status").ProtocolTool.Annotations?.ReadOnlyHint);
+
+        var help = await _cli.RunAsync("mcp", "--help");
+        Assert.Equal(0, help.ExitCode);
+        foreach (var name in names)
+        {
+            Assert.Contains(name, help.Out, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -193,6 +202,61 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.StartsWith("usage:", await CallError("play", new() { ["genre"] = "jazz", ["album"] = "Kind of Blue" }), StringComparison.Ordinal);
         Assert.StartsWith("usage:", await CallError("play", new() { ["genre"] = "jazz", ["search"] = "miles" }), StringComparison.Ordinal);
         Assert.StartsWith("usage:", await CallError("play", new() { ["genre"] = System.Array.Empty<string>() }), StringComparison.Ordinal); // nothing to play
+    }
+
+    [Fact]
+    public async Task Queue_add_takes_a_genre_as_a_string_or_an_array_with_artist_position_and_shuffle()
+    {
+        var music = LibraryTestData.CreateGenreLibrary(TempDir.Create("mcp-queue-add-genre"));
+        foreach (var file in Directory.EnumerateFiles(music, "*", SearchOption.AllDirectories))
+        {
+            _cli.Decoders.With(TestAudio.Track(file, seconds: 60));
+        }
+
+        Assert.Equal(0, (await _cli.RunAsync("library", "add", music)).ExitCode);
+        Assert.Equal(0, (await _cli.RunAsync("library", "scan", "--quiet")).ExitCode);
+        await StartAsync();
+
+        var first = await Call("queue_add", new() { ["genre"] = "JAZZ" });
+        Assert.Equal(4, first.GetProperty("added").GetInt32());
+        Assert.Equal(4, first.GetProperty("queueLength").GetInt32());
+        Assert.True(first.GetProperty("playerStarted").GetBoolean());
+
+        var multi = await Call("queue_add", new() { ["genre"] = new[] { "jazz", "blues" }, ["shuffle"] = true, ["seed"] = 9 });
+        Assert.Equal(5, multi.GetProperty("added").GetInt32());
+        Assert.Equal(9, multi.GetProperty("seed").GetInt32());
+        Assert.Equal(9, multi.GetProperty("queueLength").GetInt32());
+
+        var upNext = await Call("queue_add", new() { ["genre"] = "jazz", ["artist"] = "miles davis", ["position"] = "next" });
+        Assert.Equal(3, upNext.GetProperty("added").GetInt32());
+        Assert.Equal(3, upNext.GetProperty("upNext").GetInt32());
+        Assert.Equal(12, upNext.GetProperty("queueLength").GetInt32());
+    }
+
+    [Fact]
+    [Trait("Category", "Unhappy")]
+    public async Task Queue_add_reports_bad_genres_and_conflicting_sources_as_tool_errors_without_starting_player()
+    {
+        var music = LibraryTestData.CreateGenreLibrary(TempDir.Create("mcp-queue-add-genre-bad"));
+        foreach (var file in Directory.EnumerateFiles(music, "*", SearchOption.AllDirectories))
+        {
+            _cli.Decoders.With(TestAudio.Track(file, seconds: 60));
+        }
+
+        Assert.Equal(0, (await _cli.RunAsync("library", "add", music)).ExitCode);
+        Assert.Equal(0, (await _cli.RunAsync("library", "scan", "--quiet")).ExitCode);
+        await StartAsync();
+
+        Assert.StartsWith("not_found:", await CallError("queue_add", new() { ["genre"] = "rock" }), StringComparison.Ordinal);
+        Assert.StartsWith("not_found:", await CallError("queue_add", new() { ["genre"] = new[] { "polka", "ska" } }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = 5 }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = new object[] { "jazz", 1 } }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = " " }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = "jazz", ["album"] = "Kind of Blue" }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = "jazz", ["search"] = "miles" }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = "jazz", ["files"] = new[] { Long[0] } }), StringComparison.Ordinal);
+        Assert.StartsWith("usage:", await CallError("queue_add", new() { ["genre"] = System.Array.Empty<string>() }), StringComparison.Ordinal);
+        Assert.False((await Call("status")).GetProperty("running").GetBoolean());
     }
 
     [Fact]
