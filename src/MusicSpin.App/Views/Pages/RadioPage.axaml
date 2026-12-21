@@ -38,11 +38,11 @@
                                                         AutomationProperties.Name="{Binding Name}">
                                                     <Panel>
                                                         <Rectangle Classes="dash" IsVisible="{Binding IsLeftOut}" />
-                                                        <StackPanel Classes="tagText">
+                                                        <controls:BaselineRow Classes="tagText">
                                                             <TextBlock Classes="mark" Text="{Binding Mark}" IsVisible="{Binding Mark, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                                             <TextBlock Classes="label" Text="{Binding Label}" />
                                                             <TextBlock Classes="count" Text="{Binding Count}" IsVisible="{Binding Count, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                                                        </StackPanel>
+                                                        </controls:BaselineRow>
                                                     </Panel>
                                                 </Button>
                                             </DataTemplate>

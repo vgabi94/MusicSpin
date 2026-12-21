@@ -73,10 +73,10 @@
     <DockPanel>
         <Grid Name="QueueHeader" Classes="queueHeader" DockPanel.Dock="Top">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" IsVisible="{Binding !IsConfirmingClear}">
-            <StackPanel Classes="queueHeading">
+            <controls:BaselineRow Classes="queueHeading">
                 <TextBlock Classes="queueTitle" Text="Queue" />
                 <TextBlock Name="QueueSummary" Classes="queueSummary" Text="{Binding Summary}" />
-            </StackPanel>
+            </controls:BaselineRow>
             <Button Name="ClearQueue" Grid.Column="2" Classes="queueClear" Content="Clear" Command="{Binding ClearCommand}" />
             <Button Name="CloseQueue"
                     Grid.Column="3"

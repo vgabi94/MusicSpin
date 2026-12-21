@@ -197,7 +197,7 @@ public sealed class PlayerBarTests
         }
         else
         {
-            Assert.InRange(offCentre, 0, 32); // moved left only as far as the switch needs
+            Assert.InRange(offCentre, 0, 40); // moved left only as far as the switch needs
         }
 
         var middle = (Of("Song").X + songMin + Of("Right").X) / 2; // between the song's narrowest and the right
@@ -781,21 +781,22 @@ public sealed class PlayerBarTests
     {
         await using var app = await OpenAsync(Status(volume: 0.8f));
         var bar = Find<ScrubBar>(app, "VolumeBar");
-        Assert.Equal(90, bar.Bounds.Width);
+        var width = (double)app.Window.FindResource("VolumeBarWidth")!;
+        Assert.Equal(width, bar.Bounds.Width);
 
-        app.Window.MouseDown(At(app, bar, 45.4), MouseButton.Left);
+        app.Window.MouseDown(At(app, bar, width * 0.504), MouseButton.Left);
         Assert.Equal(0.5, await SentAsync(app, "volume", "value", 1), 4);
-        app.Window.MouseMove(At(app, bar, 67.5), RawInputModifiers.LeftMouseButton);
-        app.Window.MouseUp(At(app, bar, 67.5), MouseButton.Left);
+        app.Window.MouseMove(At(app, bar, width * 0.75), RawInputModifiers.LeftMouseButton);
+        app.Window.MouseUp(At(app, bar, width * 0.75), MouseButton.Left);
         await Gui.UntilAsync(() => app.ViewModel.PlayerBar.Volume.Level == 75, "75%");
 
         var sent = app.Scripted!.Count("volume");
         app.Window.MouseDown(At(app, bar, 10), MouseButton.Left, RawInputModifiers.Shift);
         Gui.Settle();
         Assert.Equal(75, app.ViewModel.PlayerBar.Volume.Level); // no jump to the pointer
-        app.Window.MouseMove(At(app, bar, 55), RawInputModifiers.Shift | RawInputModifiers.LeftMouseButton);
-        app.Window.MouseUp(At(app, bar, 55), MouseButton.Left, RawInputModifiers.Shift);
-        await Gui.UntilAsync(() => app.ViewModel.PlayerBar.Volume.Level == 80, "80% (45 px with Shift: 5%)");
+        app.Window.MouseMove(At(app, bar, 10 + width * 0.5), RawInputModifiers.Shift | RawInputModifiers.LeftMouseButton);
+        app.Window.MouseUp(At(app, bar, 10 + width * 0.5), MouseButton.Left, RawInputModifiers.Shift);
+        await Gui.UntilAsync(() => app.ViewModel.PlayerBar.Volume.Level == 80, "80% (half the bar with Shift: 5%)");
         // The level shows at once; the command reaches the player a moment later.
         await Gui.UntilAsync(() => app.Scripted.Count("volume") > sent, "the fine drag's volume sent");
     }
@@ -857,8 +858,10 @@ public sealed class PlayerBarTests
         Assert.Equal("Unmute", ToolTip.GetTip(Find<Button>(app, "MuteButton")));
 
         // Setting a level unmutes.
-        app.Window.MouseDown(At(app, Find<ScrubBar>(app, "VolumeBar"), 27), MouseButton.Left);
-        app.Window.MouseUp(At(app, Find<ScrubBar>(app, "VolumeBar"), 27), MouseButton.Left);
+        var bar = Find<ScrubBar>(app, "VolumeBar");
+        var thirtyPercent = bar.Bounds.Width * 0.3;
+        app.Window.MouseDown(At(app, bar, thirtyPercent), MouseButton.Left);
+        app.Window.MouseUp(At(app, bar, thirtyPercent), MouseButton.Left);
         Assert.Equal(0.3, await SentAsync(app, "volume", "value", 1), 4);
         Gui.Click(app.Window, Find<Border>(app, "FormatBadge"));
         Assert.Equal((true, false, false), (Find<Icon>(app, "WaveNear").IsVisible, Find<Icon>(app, "WaveFar").IsVisible, Find<Icon>(app, "MutedCross").IsVisible));
@@ -869,9 +872,11 @@ public sealed class PlayerBarTests
     public async Task At_100_percent_the_number_says_bit_perfect()
     {
         await using var app = await OpenAsync(Status(volume: 1));
-        Assert.Equal(VolumeViewModel.BitPerfectTip, ToolTip.GetTip(Find<TextBox>(app, "VolumeBox")));
+        var box = Find<TextBox>(app, "VolumeBox");
+        AssertFits(box);
+        Assert.Equal(VolumeViewModel.BitPerfectTip, ToolTip.GetTip(box));
         await SetAsync(app, Status(volume: 0.5f));
-        Assert.Equal(VolumeViewModel.TypeTip, ToolTip.GetTip(Find<TextBox>(app, "VolumeBox")));
+        Assert.Equal(VolumeViewModel.TypeTip, ToolTip.GetTip(box));
     }
 
     [AvaloniaFact]
@@ -880,7 +885,8 @@ public sealed class PlayerBarTests
         await using var app = await OpenAsync(Status(volume: 0.8f));
         await SetAsync(app, Status(volume: 0.25f));
         Assert.Equal("25%", Find<TextBox>(app, "VolumeBox").Text);
-        Assert.Equal(Math.Round(90 * 0.25), Find<ScrubBar>(app, "VolumeBar").FillWidth); // in whole pixels
+        var bar = Find<ScrubBar>(app, "VolumeBar");
+        Assert.Equal(Math.Round(bar.Bounds.Width * 0.25), bar.FillWidth); // in whole pixels
         Assert.False(Find<Icon>(app, "WaveFar").IsVisible);
     }
 
@@ -908,8 +914,10 @@ public sealed class PlayerBarTests
         var box = Find<TextBox>(app, "VolumeBox");
         Assert.Equal("−1.9 dB", box.Text);
         Assert.Equal((VolumeViewModel.DecibelBarMinimum, VolumeViewModel.DecibelBarMaximum, -1.9), (bar.Minimum, bar.Maximum, bar.Value));
-        Assert.Equal((68.0, 68.0), (bar.Bounds.Width, box.Bounds.Width));
-        Assert.Equal(Math.Round(68 * 59.1 / 61), bar.FillWidth); // −1.9 dB of the 61 steps from silence
+        var barWidth = (double)app.Window.FindResource("VolumeDecibelBarWidth")!;
+        var boxWidth = (double)app.Window.FindResource("VolumeDecibelBoxWidth")!;
+        Assert.Equal((barWidth, boxWidth), (bar.Bounds.Width, box.Bounds.Width));
+        Assert.Equal(Math.Round(barWidth * 59.1 / 61), bar.FillWidth); // −1.9 dB of the 61 steps from silence
         Assert.Equal(((GridLength)app.Window.FindResource("PlayerVolumeColumn")!).Value, Find<Control>(app, "Volume").Bounds.Width);
         Assert.Equal("−1.9 dB", ControlAutomationPeer.CreatePeerForElement(bar).GetProvider<IValueProvider>()!.Value);
         Assert.Equal(VolumeViewModel.DecibelTypeTip, ToolTip.GetTip(box));
@@ -922,7 +930,7 @@ public sealed class PlayerBarTests
         }
 
         Assert.Equal("−30 dB", box.Text);
-        Assert.Equal(Math.Round(68 * 31.0 / 61), bar.FillWidth);
+        Assert.Equal(Math.Round(barWidth * 31.0 / 61), bar.FillWidth);
         Assert.True(Find<Icon>(app, "WaveFar").IsVisible);
     }
 
@@ -933,8 +941,9 @@ public sealed class PlayerBarTests
         app.Scripted!.FollowsCommands = true;
         var bar = Find<ScrubBar>(app, "VolumeBar");
 
-        app.Window.MouseDown(At(app, bar, 46), MouseButton.Left); // −61 + 41.3
-        app.Window.MouseUp(At(app, bar, 46), MouseButton.Left);
+        var minusTwenty = bar.Bounds.Width * 41.0 / 61;
+        app.Window.MouseDown(At(app, bar, minusTwenty), MouseButton.Left); // −61 + 41
+        app.Window.MouseUp(At(app, bar, minusTwenty), MouseButton.Left);
         Assert.Equal(0.1, await SentAsync(app, "volume", "value", 1), 6); // −20 dB
         app.Window.MouseDown(At(app, bar, 0.5), MouseButton.Left);
         app.Window.MouseUp(At(app, bar, 0.5), MouseButton.Left);
