@@ -20,7 +20,7 @@ public abstract partial class LayerViewModel : ObservableObject, ILayer
     public void Open() => IsOpen = true;
 
     [RelayCommand]
-    public void Close() => IsOpen = false;
+    public virtual void Close() => IsOpen = false;
 
     [RelayCommand]
     public void Toggle() => IsOpen = !IsOpen;

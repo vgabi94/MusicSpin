@@ -412,6 +412,40 @@
             </ScrollViewer>
         </DataTemplate>
 
+        <!-- Updates: status and manual check / release notes / install action, plus the startup check toggle. -->
+        <DataTemplate DataType="vm:UpdatesPage">
+            <ScrollViewer Classes="settingsPage">
+                <StackPanel>
+                    <Border Classes="settingRow">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Name="UpdateStatusTitle" Text="{Binding Updates.StatusTitle}" />
+                                <TextBlock Name="UpdateStatusNote" Classes="settingNote wraps" Text="{Binding Updates.StatusNote}" />
+                            </StackPanel>
+                            <Button Name="UpdateActionButton"
+                                    Grid.Column="1"
+                                    Classes="settingButton"
+                                    Content="{Binding Updates.ActionLabel}"
+                                    Command="{Binding Updates.PrimaryActionCommand}" />
+                        </Grid>
+                    </Border>
+                    <Border Classes="settingRow next">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Check for updates at startup" />
+                                <TextBlock Name="StartupCheckNote" Classes="settingNote" Text="{Binding Updates.StartupCheckNote}" />
+                            </StackPanel>
+                            <ToggleButton Name="CheckAtStartup"
+                                          Grid.Column="1"
+                                          Theme="{StaticResource Switch}"
+                                          IsChecked="{Binding Updates.CheckAtStartup}"
+                                          AutomationProperties.Name="Check for updates at startup" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </DataTemplate>
+
         <!-- Each design's preview; each deck adds its own. -->
         <DataTemplate DataType="services:ClassicDeck">
             <Panel Classes="deckPreview classic">

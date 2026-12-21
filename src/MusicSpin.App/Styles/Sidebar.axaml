@@ -82,4 +82,30 @@
         <Setter Property="Opacity" Value="0" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
+    <!-- Sidebar footer: Install update (when available and startup checks are enabled) directly above Settings. -->
+    <Style Selector="StackPanel.sidebarFooter">
+        <Setter Property="Spacing" Value="{StaticResource SidebarFooterGap}" />
+    </Style>
+    <Style Selector="Button.nav.updateAvailable">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+    </Style>
+    <Style Selector="Button.nav.updateAvailable:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AccentChipBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+    </Style>
+    <Style Selector="Button.nav.updateAvailable Grid">
+        <Setter Property="ColumnSpacing" Value="{StaticResource NavIconGap}" />
+    </Style>
+    <Style Selector="Button.nav.updateAvailable TextBlock.updateLabel">
+        <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+    </Style>
+    <Style Selector="Button.nav.updateAvailable TextBlock.updateVersion">
+        <Setter Property="FontSize" Value="{StaticResource SettingNoteFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+        <Setter Property="Opacity" Value="{StaticResource UpdateVersionOpacity}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
 </Styles>

@@ -103,12 +103,14 @@ public partial class MainWindow : Window, IScenePlaces
         _viewModel?.Menu.PropertyChanged -= OnMenuChanged;
         _viewModel?.AppMenu.SearchRequested -= OnSearchRequested;
         _viewModel?.AppMenu.QuitRequested -= OnQuitRequested;
+        _viewModel?.RestartRequested -= OnRestartRequested;
         _viewModel?.Scene.Places = null;
         _viewModel = DataContext as MainWindowViewModel;
         _viewModel?.IsShown = WindowState != WindowState.Minimized;
         _viewModel?.Menu.PropertyChanged += OnMenuChanged;
         _viewModel?.AppMenu.SearchRequested += OnSearchRequested;
         _viewModel?.AppMenu.QuitRequested += OnQuitRequested;
+        _viewModel?.RestartRequested += OnRestartRequested;
         _viewModel?.Scene.Places = this;
         _scene.DataContext = _viewModel;
         ReportPlatterPixels();
@@ -124,6 +126,9 @@ public partial class MainWindow : Window, IScenePlaces
 
     /// <summary>File › Quit (Ctrl+Q): closes the window as its ✕ does, so the music stops first (<see cref="OnClosing"/>).</summary>
     private void OnQuitRequested(object? sender, EventArgs e) => Close();
+
+    /// <summary>An update was installed or handed off: close cleanly to let the restarted app take over.</summary>
+    private void OnRestartRequested(object? sender, EventArgs e) => Close();
 
     /// <summary>Minimized, the window shows nothing: its clocks stop until it is restored (#125).</summary>
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)

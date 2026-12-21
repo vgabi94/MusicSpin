@@ -19,7 +19,7 @@
     </Style>
 
     <!-- The window's height less its margin; the dialog in it is at most DialogMaxHeight and centred. -->
-    <Style Selector="views|SettingsDialog, views|AboutDialog">
+    <Style Selector="views|SettingsDialog, views|AboutDialog, views|UpdateConfirmDialog">
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Stretch" />
         <Setter Property="Margin" Value="{StaticResource DialogMargin}" />
@@ -496,5 +496,86 @@
     <Style Selector="HyperlinkButton.noticeMore TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
         <Setter Property="FontSize" Value="{StaticResource SettingNoteFontSize}" />
+    </Style>
+
+    <!-- Update confirmation dialog (FigCraft: 09/10 Confirm installation). -->
+    <Style Selector="Border.dialog.updateConfirm">
+        <Setter Property="Width" Value="{StaticResource UpdateConfirmWidth}" />
+        <Setter Property="Padding" Value="{StaticResource UpdateConfirmPadding}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.dialog.updateConfirm TextBlock.dialogTitle">
+        <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.updateConfirmBody">
+        <Setter Property="Margin" Value="{StaticResource UpdateConfirmBodyMargin}" />
+        <Setter Property="FontSize" Value="{StaticResource UpdateConfirmBodyFontSize}" />
+        <Setter Property="LineHeight" Value="{StaticResource UpdateConfirmBodyLineHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Button.updateReleaseLink">
+        <Setter Property="Margin" Value="{StaticResource UpdateConfirmLinkMargin}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+    </Style>
+    <Style Selector="Button.updateReleaseLink > StackPanel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="{StaticResource UpdateConfirmLinkGap}" />
+    </Style>
+    <Style Selector="Button.updateReleaseLink TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource UpdateConfirmBodyFontSize}" />
+        <Setter Property="FontWeight" Value="{StaticResource MediumFontWeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.updateReleaseLink:pointerover TextBlock">
+        <Setter Property="TextDecorations" Value="Underline" />
+    </Style>
+    <Style Selector="Button.updateReleaseLink controls|Icon">
+        <Setter Property="Width" Value="{StaticResource UpdateConfirmExternalIconSize}" />
+        <Setter Property="Height" Value="{StaticResource UpdateConfirmExternalIconSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.updateFeedback">
+        <Setter Property="Margin" Value="{StaticResource UpdateConfirmFeedbackMargin}" />
+        <Setter Property="Spacing" Value="{StaticResource UpdateConfirmFeedbackGap}" />
+    </Style>
+    <Style Selector="TextBlock.updateProgressText">
+        <Setter Property="FontSize" Value="{StaticResource SettingNoteFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
+    </Style>
+    <Style Selector="ProgressBar.updateProgress">
+        <Setter Property="Height" Value="{StaticResource UpdateProgressHeight}" />
+        <Setter Property="MinHeight" Value="{StaticResource UpdateProgressHeight}" />
+        <Setter Property="CornerRadius" Value="{StaticResource UpdateProgressRadius}" />
+        <Setter Property="Background" Value="{DynamicResource Bg3Brush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="TextBlock.updateErrorText">
+        <Setter Property="Margin" Value="{StaticResource UpdateConfirmFeedbackMargin}" />
+        <Setter Property="FontSize" Value="{StaticResource SettingNoteFontSize}" />
+        <Setter Property="Foreground" Value="{StaticResource InvalidBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.updateConfirmFooter">
+        <Setter Property="Margin" Value="{StaticResource UpdateConfirmFooterMargin}" />
+        <Setter Property="Padding" Value="{StaticResource UpdateConfirmFooterPadding}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource SettingRowDivider}" />
+    </Style>
+    <Style Selector="Border.updateConfirmFooter > StackPanel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="Spacing" Value="{StaticResource UpdateConfirmFooterGap}" />
+    </Style>
+    <Style Selector="Button.updateCancel">
+        <Setter Property="Padding" Value="{StaticResource UpdateConfirmCancelPadding}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.updateInstall">
+        <Setter Property="Padding" Value="{StaticResource UpdateConfirmInstallPadding}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
 </Styles>

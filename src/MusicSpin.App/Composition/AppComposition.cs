@@ -42,6 +42,7 @@ public static class AppComposition
             startupWarning,
             MediaControlsFactory.Create(directory, library, resizer, resolvedLog))
         {
+            Updates = new GitHubUpdateService(directory, time, resolvedLog, AppHost.ExplicitDataDir),
             Log = resolvedLog,
         };
     }

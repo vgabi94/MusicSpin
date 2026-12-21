@@ -2,6 +2,7 @@ using MusicSpin.App.Services;
 using MusicSpin.Core;
 using MusicSpin.Core.Hosting;
 using MusicSpin.Core.Settings;
+using MusicSpin.Core.Updates;
 
 namespace MusicSpin.App;
 
@@ -12,6 +13,9 @@ namespace MusicSpin.App;
 internal static class AppHost
 {
     public static DataDirectory DataDirectory { get; private set; } = AppPaths.Resolve();
+
+    /// <summary>The explicit <c>--data-dir</c> argument passed on startup, if any (forwarded when restarting after an update).</summary>
+    public static string? ExplicitDataDir { get; private set; }
 
     public static AppSettings Settings { get; private set; } = new();
 
@@ -27,7 +31,8 @@ internal static class AppHost
     public static void Initialize(string[] args)
     {
         IsTrayMode = args.Contains(MusicSpin.Core.Remote.TrayLauncher.TrayArgument);
-        DataDirectory = AppPaths.Resolve(DataDirOverride(args));
+        ExplicitDataDir = DataDirOverride(args);
+        DataDirectory = AppPaths.Resolve(ExplicitDataDir);
         Log = AppLog.For(DataDirectory);
         LogUnhandledExceptions(Log);
         (Settings, StartupWarning) = Start(DataDirectory);
@@ -69,6 +74,11 @@ internal static class AppHost
         catch (MusicSpinException ex)
         {
             warnings.Add(ex.Message);
+        }
+
+        if (StagedUpdateApplier.ConsumeDeferredError(directory) is { } updateError)
+        {
+            warnings.Add(updateError);
         }
 
         return (settings, warnings.Count == 0 ? null : string.Join(Environment.NewLine, warnings));

@@ -589,6 +589,55 @@ public sealed partial class PlayerViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Stops playback and shuts down any connected background player before installing an update so the CLI executable
+    /// and its FFmpeg libraries are unlocked. Unlike <see cref="ShutdownAsync"/>, this quits even a CLI-started player.
+    /// </summary>
+    public async Task StopForUpdateAsync()
+    {
+        StopTimers();
+        if (Interlocked.Exchange(ref _events, null) is { } events)
+        {
+            await events.DisposeAsync().ConfigureAwait(false);
+        }
+
+        var acquired = await WaitForConnectAsync().ConfigureAwait(false);
+        PlayerClient? client;
+        try
+        {
+            client = Interlocked.Exchange(ref _client, null);
+        }
+        finally
+        {
+            if (acquired)
+            {
+                _connectLock.Release();
+            }
+        }
+
+        if (client is not null)
+        {
+            try
+            {
+                await client.QuitAsync(ShutdownTimeout).ConfigureAwait(false);
+            }
+            catch (MusicSpinException)
+            {
+                // the player is gone already
+            }
+            finally
+            {
+                await client.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        _ui.Post(() =>
+        {
+            IsConnected = false;
+            State = PlayerState.Stopped;
+        });
+    }
+
     private async Task<bool> WaitForConnectAsync()
     {
         if (_connectLock.Wait(0))
