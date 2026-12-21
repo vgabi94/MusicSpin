@@ -13,7 +13,7 @@ MCP client ──stdio (JSON-RPC)──▶ music-spin mcp ──local socket / n
 - **Transport:** stdio only. The client launches `music-spin mcp` as a child process and talks JSON-RPC over its stdin/stdout. There is no HTTP/SSE transport and no network listener.
 - **Server info:** name `music-spin`, title `MusicSpin`, the version of the build. Capabilities: `tools` and `logging`. The server sends *instructions* that tell the model how to use the tools.
 - **Same player and library as the CLI.** The tools call the same code as the CLI commands, against the data folder of that `music-spin` executable (by default `.usrdata` next to it; see [Data folder](getting-started.md#data-folder)). An agent can mix MCP tools and shell commands, and a person can run `music-spin status` in a terminal while an agent plays music.
-- **Starting the player:** `play` and `queue_add` start the background player if needed. The other playback tools need a running player and fail with `player_not_running` otherwise. The `mcp` options `--backend auto|null`, `--device <id|name>` and `--exclusive` apply when a tool starts the player.
+- **Starting the player:** `play`, `radio`, `queue_add`, and (when a saved queue exists) `resume` start the background player if needed. The other playback tools need a running player and fail with `player_not_running` otherwise. The `mcp` options `--backend auto|null`, `--device <id|name>` and `--exclusive` apply when a tool starts the player.
 - **Lifetime:** the player is fully detached. When the client stops the MCP server (by closing stdin or killing the process tree), **music keeps playing**. Use the `quit_player` tool or `music-spin quit` to stop it. The player also exits by itself after the idle timeout when it is stopped.
 - **Concurrency:** requests may be processed concurrently. If the client closes stdin while a request is in flight, that request is dropped without a response.
 
@@ -114,9 +114,9 @@ Older 0.x versions read a name-keyed `mcpServers` map from the project's `.grok/
 - `--device` / `--exclusive`: output used when the player starts.
 - `--data-dir <folder>` or `MUSICSPIN_DATA_DIR` (optional): use `<folder>` itself as the data folder instead of the default. To share the library and player with your terminal, point both at the same folder, or just use the same executable.
 
-### Verified on this machine
+### Example stdio session
 
-A complete stdio session against a published linux-x64 build (`/workspace/MusicSpin/artifacts/publish/linux-x64/music-spin`). `<version>` is the build's version and `<commit>` is its source revision:
+A complete stdio session against a published linux-x64 build. `<version>` is the build's version and `<commit>` is its source revision:
 
 ```console
 $ printf '%s\n' \
@@ -148,7 +148,7 @@ $ printf '%s\n' \
 | `status` | – | ✓ | Player status, or `{"running":false,"message":...}` when no player runs (not an error) |
 | `queue` | `offset` (0), `limit` (50) | ✓ | List the queue |
 | `radio_end` | | | End the radio station and keep playing: the current track plays on without a gap and the up-next tracks follow as a normal queue; the station's picks go. A no-op when no station is on air. Returns the status |
-| `radio_stations` | | read-only | The recent stations (the last 6 started, newest first) and the saved ones: `{recent: [{filter, description, startedAt}], saved: [{name, filter, description, savedAt}]}` |
+| `radio_stations` | | ✓ | The recent stations (the last 6 started, newest first) and the saved ones: `{recent: [{filter, description, startedAt}], saved: [{name, filter, description, savedAt}]}` |
 | `radio_save` | `name`; `recent` (int, 1 = newest); `replace` (false) | | Save the station on air, or recent station N, under a name (case-insensitive). Taken name without `replace`, or nothing on air: `invalid_state` |
 | `radio_delete` | `name` | | Delete a saved station. Unknown: `not_found` |
 | `queue_clear` | `upNext` (false) | | Stop and empty the queue; with `upNext`, only remove the up-next tracks (playback goes on, radio too) |

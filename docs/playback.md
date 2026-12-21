@@ -15,9 +15,10 @@ Decoding is done by FFmpeg 9.x (shared libraries, loaded at runtime; the helper 
 ```
 file → FFmpegAudioDecoder (libavformat + libavcodec)
      → libswresample: interleaved float32 at the source sample rate and channel layout (no resampling)
-     → Player / PlaybackSource (volume; skipped at 1.0)
+     → Player / PlaybackBuffer (equalizer → spectrum tap → volume levelling → volume; skipped when off/1.0)
      → IAudioOutput: miniaudio (native/msaudio; WASAPI exclusive on Windows) (or the null output)
-     → device opened at the source sample rate, as S16 (≤16-bit source), S24 (17-24-bit) or F32 (32-bit, float, DSD)
+     → exclusive mode: device opened at the source rate as S16 (≤16-bit), S24 (17–24-bit) or F32 (32-bit, float, DSD)
+     → shared mode: device opened as F32 at the OS mixer's rate; differing track rates converted once with libsamplerate
 ```
 
 ## Hi-res and bit-perfect
@@ -26,7 +27,7 @@ file → FFmpegAudioDecoder (libavformat + libavcodec)
 
 MusicSpin **aims for** bit-perfect output:
 
-- **No sample-rate conversion:** the device is opened at the file's native rate, and reopened for each track.
+- **No sample-rate conversion:** in exclusive mode, the device is opened at the file's native rate (retargeting across consecutive tracks of the same format and channels without reopening the device, and reopening only when the format changes). In shared mode, the device opens at the OS mixer's rate and tracks already at that rate pass through unchanged; tracks at other rates are resampled once with `libsamplerate`'s best sinc converter.
 - **No bit-depth loss:** float32 represents every 16-bit and 24-bit integer sample exactly, and the device is opened as S16/S24 for 16/24-bit sources. At volume 1.0 the DAC receives the original samples. `MusicSpin.Tests` checks that 24-bit PCM decodes bit-exactly and that seeking is sample-accurate.
 - **Volume** below 1.0 scales the samples in software, so it is not bit-perfect. 1.0 (the default) leaves them untouched.
 - miniaudio clipping is disabled (`NoClip`).
@@ -62,7 +63,7 @@ DSF and DFF files play, but **as PCM**: FFmpeg converts DSD to float PCM (at 1/8
 
 ## Gapless
 
-The background player (queue) plays consecutive tracks **without a gap** when the next track has the **same sample rate, channel count and bit depth** as the current one: the device stays open and the first sample of the next track follows the last sample of the current one. `status` switches track, position and index at exactly that sample. Turn it off with `"gapless": false` in [settings.json](getting-started.md#settingsjson); `status` reports `gapless` and `underruns`.
+The background player (queue) plays consecutive tracks **without a gap**: in exclusive mode when the next track has the **same sample rate, channel count and bit depth**, and in shared mode across rate or channel changes too (converting the next track with `libsamplerate` onto the open stream). The device stays open and the first sample of the next track follows the last sample of the current one. `status` switches track, position and index at exactly that sample. Turn it off with `"gapless": false` in [settings.json](getting-started.md#settingsjson); `status` reports `gapless` and `underruns`.
 
 How it works:
 
@@ -71,7 +72,7 @@ How it works:
 - `next`/`prev`/`seek`, queue changes and repeat/shuffle changes drop whatever was decoded ahead for the wrong track; nothing stale is ever played.
 - A decode error mid-track is reported, the part already decoded plays, and playback continues with the next entry.
 
-When the format changes (e.g. 44.1 kHz → 96 kHz, or 16 → 24 bit) the device must be reopened at the new format to stay bit-perfect, so there is a **short gap**; this is by design. Empty tracks and tracks that fail on their first read also go through this normal path. The `play --foreground` mode plays tracks one by one (not gapless).
+In exclusive mode (or when no converter is available), when the format changes (e.g. 44.1 kHz → 96 kHz, or 16 → 24 bit) the device must be reopened at the new format to stay bit-perfect, so there is a **short gap**; this is by design. Empty tracks and tracks that fail on their first read also go through this normal path. The `play --foreground` mode plays tracks one by one (not gapless).
 
 Lossy formats carry encoder delay and padding. FFmpeg removes them (MP3 LAME/Xing header, AAC edit list in MP4/M4A, Opus pre-skip), so a gapless MP3, AAC or Opus album also joins without silence; the tests check that 1.000 s encodes decode to exactly 1.000 s. FLAC, WAV, ALAC and other lossless formats have no padding.
 
@@ -160,7 +161,7 @@ The background player saves its queue to **`queue.json`** in the data folder: th
 - The saved repeat/shuffle modes win over the defaults in `settings.json`.
 - **Corrupt or inconsistent file:** it is moved to `queue.json.bad`, the player starts with an empty queue, logs `warning: Saved queue ignored ...` to `player.log` and shows the message as `lastError` in `status` until the next queue change. `resume` then exits 8 with that message.
 - **Moved files:** entries keep the library track id next to the path. On restore, the player looks every entry with an id up in the library and uses the track's current path, so files that were renamed or moved (scan with move detection, `library relocate`) since the queue was saved still play. The same lookup happens while the player runs when an entry's file is gone. Entries without a library track (plain files) are only checked by path. If the library is busy (a scan holds the lock for more than 0.5 s) or unreadable, the entries are used as saved and `player.log` says so.
-- **Format:** `queue.json` has `"version": 1`. There are no migrations before the first release: a file with another version is handled like a corrupt one (below).
+- **Format:** `queue.json` has `"version": 1`. There are currently no automatic migrations: a file with another version is handled like a corrupt one (above).
 - **Radio:** while a radio station plays, `queue.json` also has `radio` (the filters and the recent picks); see [Radio](#radio).
 - `serve` (the in-process JSON-lines player) does not read or write `queue.json`.
 
@@ -192,10 +193,10 @@ Tracks are played at an even loudness, so a quiet album and a loud one do not ne
 
 | Mode | The gain of a track |
 |---|---|
-| `auto` (default) | The album's gain while an album plays in order from the queue; the track's own gain for shuffle, radio and mixed queues |
+| `auto` | The album's gain while an album plays in order from the queue; the track's own gain for shuffle, radio and mixed queues |
 | `track` | Every track to the target level, whatever it is played with |
 | `album` | The album's gain, so an album keeps its internal dynamics; a track without an album gain uses its own |
-| `off` | No gain at all. The samples reach the output exactly as decoded (bit-exact; only the volume setting applies) |
+| `off` (default) | No gain at all. The samples reach the output exactly as decoded (bit-exact; only the volume setting applies) |
 
 Where the gain comes from, in this order:
 
@@ -211,7 +212,7 @@ Settings (`settings.json`, changed by `music-spin normalize`, the MCP `normalize
 
 | Key | Default | Meaning |
 |---|---|---|
-| `normalization` | `auto` | `off`, `track`, `album` or `auto` |
+| `normalization` | `off` | `off`, `track`, `album` or `auto` |
 | `normalizationTargetLufs` | `-18` | The level tracks are brought to, -30 to -8 LUFS. -18 is ReplayGain 2.0's reference; EBU R128 broadcast uses -23 (quieter, more headroom) |
 | `normalizationPreampDb` | `0` | Added to every gain, -12 to +12 dB. The sum is still limited to +6 dB (see below), so a pre-amp above that only helps tracks that are being cut |
 
@@ -227,7 +228,7 @@ Limitations: the gain of a file that is changed while MusicSpin runs is used unt
 
 ## Graphic equalizer
 
-A 10-band graphic equalizer, **off by default** (Settings › Audio › Equalizer in the App, `music-spin eq`, the MCP `equalizer` tool, protocol `eq`). The bands are the ISO octave centres 31.25, 62.5, 125, 250, 500 Hz, 1, 2, 4, 8 and 16 kHz, each -12 to +12 dB.
+A 10-band graphic equalizer, **off by default** (Settings › Equalizer in the App, `music-spin eq`, the MCP `equalizer` tool, protocol `eq`). The bands are the ISO octave centres 31.25, 62.5, 125, 250, 500 Hz, 1, 2, 4, 8 and 16 kHz, each -12 to +12 dB.
 
 - **Filters.** One RBJ peaking biquad per band (Q = √2, about one octave), transposed direct form II with double-precision state per channel. The filters are designed for the stream's sample rate, so a band means the same at 44.1, 48, 96 or 192 kHz; a band at or above 0.45 × the sample rate is left out (the 16 kHz band at 32 kHz and below). The bands are not shelves, so `bass-boost` lifts 31–125 Hz rather than everything below.
 - **Headroom.** Boosts would clip, so the pre-amp is lowered automatically by the response's peak: the overall response never goes above 0 dB (`headroomDb` in `status`). A boost therefore never makes the music louder than it was; it makes the rest quieter. This is also the ear-health limit: the equalizer never adds level. A positive manual pre-amp is used only as far as the headroom allows.
@@ -237,7 +238,7 @@ A 10-band graphic equalizer, **off by default** (Settings › Audio › Equalize
 
 Presets: `flat`, `rock`, `pop`, `jazz`, `classical`, `bass-boost`, `treble-boost`, `vocal`, `loudness`, `electronic`, `acoustic`, plus up to 64 of your own (`eq preset save <name>`). Changing a band makes the preset "custom" (`preset: null`) unless the gains match one.
 
-In the App, Settings › Audio has the switch, a preset menu and Reset (every band and the pre-amp to 0 dB), the pre-amp and the ten bands as upright sliders (drag, the wheel, or the arrow keys in 0.5 dB steps; Page Up/Down in 3 dB), and a name box to save the gains as a preset (a saved one has Delete). Moving a band or choosing a preset turns the equalizer on, as `eq` does; the pre-amp doesn't. The switch's note says how far boosts lower the pre-amp. Every change applies at once without restarting the player and is saved as the default; while Settings is open it shows changes made with the CLI or an agent.
+In the App, Settings › Equalizer has the switch, a preset menu and Reset (every band and the pre-amp to 0 dB), the pre-amp and the ten bands as upright sliders (drag, the wheel, or the arrow keys in 0.5 dB steps; Page Up/Down in 3 dB), and a name box to save the gains as a preset (a saved one has Delete). Moving a band or choosing a preset turns the equalizer on, as `eq` does; the pre-amp doesn't. The switch's note says how far boosts lower the pre-amp. Every change applies at once without restarting the player and is saved as the default; while Settings is open it shows changes made with the CLI or an agent.
 
 Settings (`settings.json`): `equalizerEnabled` (false), `equalizerGains` (ten numbers, lowest band first), `equalizerPreampDb` (0), `equalizerPreset` (`flat`), `equalizerPresets` (name → ten gains). A damaged value is clamped or, for a user preset, left out. `serve` starts with these values and does not write them.
 
@@ -252,7 +253,7 @@ Settings (`settings.json`): `equalizerEnabled` (false), `equalizerGains` (ten nu
 - **Spacing:** the next track is by a different artist and from a different album than the one before it, **when the pool has such a track** that also keeps the no-repeat rule. If not (a single-artist station), the album rule is still applied when possible, then neither. The no-repeat rule is never relaxed.
 - **Favorites first** (`--prefer-favorites`, MCP `preferFavorites`): among the tracks the two rules above allow, a [favorite](cli-reference.md#favorite--favorites) is **3× as likely** as any other track, without limiting the station to favorites. The rules still come first, so a small or one-artist pool may leave nothing to weight. It is **part of the station** (saved in `queue.json` with the filters, shown as `· favorites first` in the description) rather than a player setting, because it describes what a station is (like `--favorites`), it survives restarts with the station, and two stations can differ in it. With `--favorites` it changes nothing: every track is a favorite. Favorites marked or unmarked while the station plays count from the next top-up.
 - **A pool of one track** replays that track (radio does not stop; use `stop`, `play` or `queue clear`). An **empty pool** is exit 12 before anything starts.
-- Picks use a random generator per station; there is no seed yet (see the roadmap in the README).
+- Picks use a random generator per station (there is no `--seed` option yet).
 
 **Favorites radio:** `radio --favorites` (MCP `favorites: true`, protocol `"favorites": true` in the filter) plays only [favorite](library.md#favorites) tracks. Like `--hires` it narrows the other filters (`--favorites --genre jazz` plays favorite jazz tracks), and the description says `favorites`. With no favorites yet, or none of them in the library, it is exit 12 with a message saying which.
 
@@ -293,17 +294,20 @@ Most of a CLI call is process start and JIT (about 0.2-0.4 s for any command). T
 
 ## Media keys and system controls
 
-While the desktop app is open it shows the current track in the system's media controls and takes their commands
-(play/pause, next, previous, seek, volume). On Linux that is MPRIS on the session bus, so the GNOME and KDE media
-widgets, `playerctl` and the keyboard media keys work, as long as the desktop routes them to MPRIS:
+While the desktop app is open it shows the current track in the system's media controls and takes their commands:
+
+- **Linux (MPRIS):** play/pause, stop, next, previous, seek and volume on the session bus, so GNOME and KDE media widgets, `playerctl` and keyboard media keys work:
 
 ```sh
 playerctl -p musicspin metadata
 playerctl -p musicspin play-pause
 ```
 
+- **Windows (SMTC):** System Media Transport Controls (play/pause, stop, next, previous, seek, track metadata and cover thumbnail; no volume) plus taskbar thumbnail buttons.
+- **macOS (Now Playing):** `MPNowPlayingInfoCenter` and `MPRemoteCommandCenter` (play/pause, toggle, stop, next, previous, seek, track metadata and artwork; no volume).
+
 The controls follow the background player, so changes made with the CLI show there too. A media key never starts a
-player: with none running they do nothing. Windows (#34) and macOS (#35) are not wired yet.
+player: with none running they do nothing.
 
 ## Testing without a sound card
 

@@ -22,6 +22,7 @@ jobs:
   build-test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -31,10 +32,10 @@ jobs:
           - { os: macos-latest,   host_rid: osx-arm64, cross_rid: osx-x64 }
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -78,7 +79,7 @@ jobs:
           compgen -G "native/msaudio/bin/${{ matrix.host_rid }}/*msaudio.*" > /dev/null
           compgen -G "native/msaudio/bin/${{ matrix.cross_rid }}/*msaudio.*" > /dev/null
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: msaudio-${{ matrix.os }}
           path: native/msaudio/bin/*/*msaudio.*
@@ -96,7 +97,7 @@ jobs:
           dotnet test --project tests/MusicSpin.Tests.Ui --configuration Release --no-build || failed=1
           exit $failed
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: coverage-${{ matrix.os }}
@@ -104,7 +105,7 @@ jobs:
           if-no-files-found: warn
 
       # UI snapshot mismatches: the actual image and a diff per failed snapshot (tests/MusicSpin.Tests.Ui, Harness/Snapshots.cs).
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: ui-snapshot-failures-${{ matrix.os }}
@@ -125,6 +126,7 @@ jobs:
     needs: build-test
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Every OS passed
         run: '[[ "${{ needs.build-test.result }}" == success ]]'
@@ -135,15 +137,16 @@ jobs:
     needs: build-test
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     continue-on-error: true
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
           path: coverage
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -164,7 +167,7 @@ jobs:
             grep -v "^!\[" report/merged/Summary.md | sed "s/^# Summary//"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-report
           path: report/merged

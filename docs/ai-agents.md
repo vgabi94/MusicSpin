@@ -8,7 +8,7 @@
 - Envelope: `{"ok":true,"command":"...","data":{...}}` or `{"ok":false,"command":"...","error":{"code":"...","exitCode":N,"message":"..."}}`.
 - **Check `ok` or the exit code, not the text.** `error.code` is stable (`player_not_running`, `invalid_state`, `not_found`, ...). `error.message` says what to do next. The full table is in the [CLI reference](cli-reference.md#exit-codes).
 - camelCase properties, enums as lower camelCase strings, null fields omitted, durations in seconds.
-- List commands return a page: `{"total","offset","limit","count","items"}`. Page with `--limit`/`--offset`.
+- List commands return a page: `{"total","offset","limit","count","items"}` (except `queue`, which returns `{"total","offset","limit","currentIndex","items"}`). Page with `--limit`/`--offset`.
 - Paths in the queue are absolute. Relative file arguments are resolved against the caller's working directory.
 - On a machine without a sound card, add `--backend null` to the command that starts the player.
 - Library, settings and the background player belong to one data folder: by default `.usrdata` next to the executable, so every call to the same `music-spin` shares them. Only pass `--data-dir` (or set `MUSICSPIN_DATA_DIR`) to deliberately use another one, and then pass it on every call. See [Data folder](getting-started.md#data-folder).
@@ -42,10 +42,10 @@ $ music-spin albums --json
 {"ok":true,"command":"albums","data":{"total":2,"offset":0,"limit":100,"count":2,"items":[{...},{"id":"9f1c0d6e-3b52-8a47-b1d0-6c2e9a7f4b13","title":"Spaces","albumArtist":"Nils Frahm","year":2013,"trackCount":3,"discCount":1,"durationSeconds":720,"sizeBytes":75816468,"formats":["flac"],"compilation":false,"hiRes":true,"maxSampleRate":96000,"maxBitsPerSample":24,"hasEmbeddedCover":false}]}}
 
 $ music-spin play --album spaces --backend null --json   # null = no sound card on this machine; omit on a desktop
-{"ok":true,"command":"play","data":{"state":"playing","positionSeconds":0.01,"durationSeconds":240,"volume":1,"track":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","container":"flac","codec":"flac","codecLongName":"FLAC (Free Lossless Audio Codec)","sampleRate":96000,"bitsPerSample":24,"channels":2,"channelLayout":"stereo","sampleFormat":"s32","bitRate":831291,"durationSeconds":240,"lossless":true,"hiRes":true,"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","tags":{"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","date":"2013","track":"1","encoder":"Lavf61.7.103"}},"queueIndex":0,"queueLength":3,"item":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","albumArtist":"Nils Frahm","trackNumber":1,"durationSeconds":240,"trackId":"065c9c16ff8507a7d16167462247dc52"},"output":{"backend":"null (realtime)","exclusive":false},"ended":false,"mode":"background","playerStarted":true}}
+{"ok":true,"command":"play","data":{"state":"playing","positionSeconds":0.01,"durationSeconds":240,"volume":1,"track":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","container":"flac","codec":"flac","codecLongName":"FLAC (Free Lossless Audio Codec)","sampleRate":96000,"bitsPerSample":24,"channels":2,"channelLayout":"stereo","sampleFormat":"s32","bitRate":831291,"durationSeconds":240,"lossless":true,"hiRes":true,"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","tags":{"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","date":"2013","track":"1","encoder":"Lavf61.7.103"}},"queueIndex":0,"queueLength":3,"item":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","albumArtist":"Nils Frahm","trackNumber":1,"durationSeconds":240,"trackId":"0199c4a2-5e7f-7b31-a9d4-2c8e1f6b3a70"},"output":{"backend":"null (realtime)","exclusive":false},"ended":false,"mode":"background","playerStarted":true}}
 
 $ music-spin status --json
-{"ok":true,"command":"status","data":{"state":"playing","positionSeconds":1.78,"durationSeconds":240,"volume":1,"track":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","container":"flac","codec":"flac","codecLongName":"FLAC (Free Lossless Audio Codec)","sampleRate":96000,"bitsPerSample":24,"channels":2,"channelLayout":"stereo","sampleFormat":"s32","bitRate":831291,"durationSeconds":240,"lossless":true,"hiRes":true,"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","tags":{"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","date":"2013","track":"1","encoder":"Lavf61.7.103"}},"queueIndex":0,"queueLength":3,"item":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","albumArtist":"Nils Frahm","trackNumber":1,"durationSeconds":240,"trackId":"065c9c16ff8507a7d16167462247dc52"},"output":{"backend":"null (realtime)","exclusive":false},"ended":false}}
+{"ok":true,"command":"status","data":{"state":"playing","positionSeconds":1.78,"durationSeconds":240,"volume":1,"track":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","container":"flac","codec":"flac","codecLongName":"FLAC (Free Lossless Audio Codec)","sampleRate":96000,"bitsPerSample":24,"channels":2,"channelLayout":"stereo","sampleFormat":"s32","bitRate":831291,"durationSeconds":240,"lossless":true,"hiRes":true,"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","tags":{"title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","date":"2013","track":"1","encoder":"Lavf61.7.103"}},"queueIndex":0,"queueLength":3,"item":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac","title":"An Aborted Beginning","artist":"Nils Frahm","album":"Spaces","albumArtist":"Nils Frahm","trackNumber":1,"durationSeconds":240,"trackId":"0199c4a2-5e7f-7b31-a9d4-2c8e1f6b3a70"},"output":{"backend":"null (realtime)","exclusive":false},"ended":false}}
 
 $ music-spin pause --json
 {"ok":true,"command":"pause","data":{"state":"paused","positionSeconds":2.01,"durationSeconds":240,"volume":1,"track":{"path":"/home/me/Music/Nils Frahm/Spaces/01 An Aborted Beginning.flac",...},"queueIndex":0,"queueLength":3,"item":{...},"output":{"backend":"null (realtime)","exclusive":false},"ended":false}}
@@ -109,7 +109,7 @@ One request per line on stdin; one response per line on stdout with the same `id
 
 {"id":1,"cmd":"load","path":"/music/a.flac"}   // -> {"id":1,"ok":true,"data":{<track>}}
 {"id":2,"cmd":"play"}                          // -> {"id":2,"ok":true,"data":{"state":"playing","positionSeconds":0,"durationSeconds":245.3,"volume":1,"track":{...}}}
-{"id":3,"cmd":"pause"}
+{"id":3,"cmd":"pause"}  {"id":33,"cmd":"resume"}
 {"id":4,"cmd":"seek","seconds":61.5}
 {"id":5,"cmd":"volume","value":0.8}
 {"id":6,"cmd":"status"}
@@ -134,14 +134,14 @@ One request per line on stdin; one response per line on stdout with the same `id
 {"id":31,"cmd":"eq","band":"1k","gain":-3}      // optional "enabled", "preset", "gains" (10), "band"+"gain", "preamp", "save", "delete"; applied together or not at all; without any: just the status; in serve only for this session
 {"id":23,"cmd":"queue.set","items":["/music/a.flac","/music/b.flac"],"shuffle":true,"seed":7}  // turn shuffle on for the new queue
 {"id":29,"cmd":"queue.play","items":["/music/a.flac","/music/b.flac","/music/c.flac"],"start":1}  // play entry 1 of the list shown: keeps the queue (and its up next run) when it is that list, else like queue.set
-{"id":24,"cmd":"radio","filter":{"artists":["Miles Davis"],"genres":["Jazz"],"years":[{"from":1955,"to":1965}],"formats":["flac"],"searches":["blue"],"hiRes":false,"favorites":false,"excludeArtists":["Kenny G"],"excludeYears":[{"from":1960,"to":1960}]},"play":true}  {"id":25,"cmd":"radio.end"}
+{"id":24,"cmd":"radio","filter":{"artists":["Miles Davis"],"genres":["Jazz"],"years":[{"from":1955,"to":1965}],"formats":["flac"],"searches":["blue"],"hiRes":false,"favorites":false,"preferFavorites":false,"excludeArtists":["Kenny G"],"excludeYears":[{"from":1960,"to":1960}]},"play":true}  {"id":25,"cmd":"radio.end"}
                                                // endless random playback; every filter is optional ("filter" omitted = whole library); exclude* lists also: excludeAlbums, excludeGenres, excludeFormats, excludeSearches
 
 // events
 {"event":"trackLoaded","data":{<track>}}
 {"event":"stateChanged","data":{"state":"stopped","previous":"playing"}}
 {"event":"ended","data":{}}
-{"event":"queueChanged","data":{...}}  {"event":"queueEnded","data":{...}}  {"event":"trackSkipped","data":{"index":1,"path":"...","code":"file_not_found","message":"..."}}
+{"event":"queueChanged","data":{...}}  {"event":"queueEnded","data":{...}}  {"event":"trackSkipped","data":{"index":1,"path":"...","code":"file_not_found","message":"..."}}  {"event":"error","data":{"message":"..."}}
 
 // errors keep the server running
 {"id":21,"ok":false,"error":{"code":"invalid_state","exitCode":8,"message":"No track loaded."}}
@@ -155,7 +155,7 @@ $ printf '%s\n' '{"id":1,"cmd":"hello"}' \
     '{"id":3,"cmd":"seek","seconds":12.5}' '{"id":4,"cmd":"next"}' '{"id":5,"cmd":"quit"}' \
   | music-spin serve --backend null
 {"event":"ready","data":{"protocol":1,"decoder":"FFmpeg n9.0.2-23-g27b46f0fbc-20261008"}}
-{"id":1,"ok":true,"data":{"protocol":1,"decoder":"FFmpeg n9.0.2-23-g27b46f0fbc-20261008"}}
+{"id":1,"ok":true,"data":{"protocol":1,"decoder":"FFmpeg n9.0.2-23-g27b46f0fbc-20261008","commands":[...]}}
 {"event":"trackLoaded","data":{"path":"/home/me/Music/Nils Frahm/Spaces/02 Says.flac","container":"flac","codec":"flac",...}}
 {"event":"queueChanged","data":{"length":1}}
 {"event":"stateChanged","data":{"state":"playing","previous":"stopped"}}
