@@ -151,13 +151,9 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
     </Style>
-    <Style Selector="Button.tag StackPanel.tagText">
-        <Setter Property="Orientation" Value="Horizontal" />
+    <Style Selector="Button.tag controls|BaselineRow.tagText">
         <Setter Property="Spacing" Value="{StaticResource TagTextGap}" />
         <Setter Property="Margin" Value="{StaticResource TagPadding}" />
-    </Style>
-    <Style Selector="Button.tag TextBlock">
-        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.tag TextBlock.count">
         <Setter Property="FontSize" Value="{StaticResource TagCountFontSize}" />

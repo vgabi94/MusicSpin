@@ -93,7 +93,7 @@
     <sys:Double x:Key="PageTitleLineHeight">28</sys:Double>
     <sys:Double x:Key="PageTitleLetterSpacing">-0.22</sys:Double>
     <sys:Double x:Key="PageCountFontSize">14.25</sys:Double>
-    <Thickness x:Key="PageCountMargin">6,0,0,3</Thickness>
+    <sys:Double x:Key="PageCountGap">6</sys:Double>
     <Thickness x:Key="ViewPadding">28,8,28,40</Thickness>
     <sys:Double x:Key="BodyFontSize">14.5</sys:Double>
     <sys:Double x:Key="SmallFontSize">13.5</sys:Double>

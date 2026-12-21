@@ -27,8 +27,7 @@
         <Setter Property="Margin" Value="{StaticResource QueueHeaderPadding}" />
         <Setter Property="ColumnSpacing" Value="{StaticResource QueueHeaderGap}" />
     </Style>
-    <Style Selector="StackPanel.queueHeading">
-        <Setter Property="Orientation" Value="Horizontal" />
+    <Style Selector="controls|BaselineRow.queueHeading">
         <Setter Property="Spacing" Value="{StaticResource QueueHeaderGap}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -36,12 +35,10 @@
         <Setter Property="FontSize" Value="{StaticResource QueueTitleFontSize}" />
         <Setter Property="FontWeight" Value="Bold" />
         <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>
     <Style Selector="TextBlock.queueSummary">
         <Setter Property="FontSize" Value="{StaticResource QueueSummaryFontSize}" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
         <Setter Property="FontFeatures" Value="+tnum" />
     </Style>
     <!-- Clear and End radio (mockup: .qclear, .qradio-h button). -->

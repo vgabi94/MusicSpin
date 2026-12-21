@@ -22,7 +22,7 @@
                         CommandParameter="{Binding}"
                         IsVisible="{Binding !IsRenaming}"
                         AutomationProperties.Name="{Binding Title}">
-                    <StackPanel>
+                    <controls:BaselineRow>
                         <controls:Icon Data="{Binding Icon, Converter={x:Static theming:IconConverters.Geometry}}"
                                        IsStroked="{Binding Icon, Converter={x:Static theming:IconConverters.IsStroked}}"
                                        IsVisible="{Binding !IsRadio}" />
@@ -31,7 +31,7 @@
                         <TextBlock Classes="navCount"
                                    Text="{Binding Detail}"
                                    IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    </StackPanel>
+                    </controls:BaselineRow>
                 </Button>
                 <TextBox Classes="rename"
                          IsVisible="{Binding IsRenaming}"
@@ -61,11 +61,11 @@
                         IsVisible="{Binding ShowSidebarInstallButton}"
                         Command="{Binding OpenInstallConfirmationCommand}"
                         AutomationProperties.Name="Install update">
-                    <Grid ColumnDefinitions="Auto,*,Auto">
+                    <controls:BaselineRow>
                         <controls:Icon Classes="stroke" Data="{StaticResource Download}" />
-                        <TextBlock Grid.Column="1" Classes="updateLabel" Text="Install update" />
-                        <TextBlock Grid.Column="2" Classes="updateVersion" Text="{Binding AvailableVersionText}" />
-                    </Grid>
+                        <TextBlock controls:BaselineRow.Expand="True" Classes="updateLabel" Text="Install update" />
+                        <TextBlock Classes="updateVersion" Text="{Binding AvailableVersionText}" />
+                    </controls:BaselineRow>
                 </Button>
                 <Button Name="SettingsButton"
                         Classes="nav"

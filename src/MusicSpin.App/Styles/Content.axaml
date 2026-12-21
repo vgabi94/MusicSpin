@@ -30,8 +30,8 @@
         <Setter Property="Margin" Value="{StaticResource ToolbarPadding}" />
         <Setter Property="ColumnSpacing" Value="{StaticResource ToolbarGap}" />
     </Style>
-    <Style Selector="StackPanel.pageHeading">
-        <Setter Property="Orientation" Value="Horizontal" />
+    <Style Selector="controls|BaselineRow.pageHeading">
+        <Setter Property="Spacing" Value="{StaticResource PageCountGap}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.pageTitle">
@@ -39,14 +39,11 @@
         <Setter Property="LineHeight" Value="{StaticResource PageTitleLineHeight}" />
         <Setter Property="LetterSpacing" Value="{StaticResource PageTitleLetterSpacing}" />
         <Setter Property="FontWeight" Value="{StaticResource TitleFontWeight}" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>
     <Style Selector="TextBlock.pageCount">
         <Setter Property="FontSize" Value="{StaticResource PageCountFontSize}" />
         <Setter Property="FontWeight" Value="{StaticResource MediumFontWeight}" />
         <Setter Property="Foreground" Value="{DynamicResource Fg2Brush}" />
-        <Setter Property="Margin" Value="{StaticResource PageCountMargin}" />
-        <Setter Property="VerticalAlignment" Value="Bottom" />
     </Style>
 
     <!-- The page's own toolbar controls: the Albums view switch next to the title, Sort and Group on the right. -->

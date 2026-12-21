@@ -35,6 +35,9 @@
         <Setter Property="Background" Value="{DynamicResource Bg3Brush}" />
         <Setter Property="Foreground" Value="{DynamicResource FgBrush}" />
     </Style>
+    <Style Selector="Button.nav controls|BaselineRow">
+        <Setter Property="Spacing" Value="{StaticResource NavIconGap}" />
+    </Style>
     <Style Selector="Button.nav StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
         <Setter Property="Spacing" Value="{StaticResource NavIconGap}" />
@@ -95,9 +98,6 @@
         <Setter Property="Background" Value="{DynamicResource AccentChipBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
     </Style>
-    <Style Selector="Button.nav.updateAvailable Grid">
-        <Setter Property="ColumnSpacing" Value="{StaticResource NavIconGap}" />
-    </Style>
     <Style Selector="Button.nav.updateAvailable TextBlock.updateLabel">
         <Setter Property="FontWeight" Value="{StaticResource StrongFontWeight}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
@@ -106,6 +106,5 @@
         <Setter Property="FontSize" Value="{StaticResource SettingNoteFontSize}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
         <Setter Property="Opacity" Value="{StaticResource UpdateVersionOpacity}" />
-        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 </Styles>
