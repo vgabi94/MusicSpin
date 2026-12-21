@@ -239,7 +239,7 @@ public sealed class UpdatesTests
         await Gui.UntilAsync(() => restartRequested, "restart requested");
         Assert.Equal(1, updates.InstallCalls);
         Assert.Equal(1, app.Scripted!.Count("quit"));
-        prepared.Dispose();
+        Assert.False(Directory.Exists(tempStaging)); // staging cleaned up when not handed off to an external helper
     }
 
     [AvaloniaFact]

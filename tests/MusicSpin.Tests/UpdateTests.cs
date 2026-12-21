@@ -278,10 +278,10 @@ public sealed class UpdateTests : IDisposable
         var stagingRoot = Directory.CreateDirectory(Path.Combine(_root, "staging")).FullName;
         var archiveBytes = CreateTarGz(new Dictionary<string, string>
         {
-            ["MusicSpin.exe"] = "new-app-binary",
-            ["music-spin.exe"] = "new-cli-binary",
-            ["docs/README.md"] = "new docs",
-            [".usrdata/settings.json"] = "should-not-extract",
+            ["./MusicSpin.exe"] = "new-app-binary",
+            ["./music-spin.exe"] = "new-cli-binary",
+            ["./docs/README.md"] = "new docs",
+            ["./.usrdata/settings.json"] = "should-not-extract",
         });
         var sha = Convert.ToHexStringLower(SHA256.HashData(archiveBytes));
         var release = MakeRelease("1.2.0", "win-x64", "musicspin-1.2.0-win-x64.tar.gz", archiveBytes.Length);

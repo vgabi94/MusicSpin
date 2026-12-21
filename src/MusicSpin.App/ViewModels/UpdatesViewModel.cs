@@ -184,13 +184,18 @@ public sealed partial class UpdateConfirmViewModel : LayerViewModel, IDisposable
 
             await _stopBeforeRestart().ConfigureAwait(true);
             await _updates.InstallAndRestartAsync(prepared, CancellationToken.None).ConfigureAwait(true);
+            prepared.Dispose();
+            prepared = null;
             _requestExit();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             prepared?.Dispose();
-            InstallState = UpdateInstallState.Idle;
-            ProgressFraction = null;
+            if (ReferenceEquals(_installCts, cts))
+            {
+                InstallState = UpdateInstallState.Idle;
+                ProgressFraction = null;
+            }
         }
         catch (UpdateException ex)
         {

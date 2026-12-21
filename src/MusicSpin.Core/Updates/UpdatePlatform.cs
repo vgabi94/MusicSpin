@@ -10,7 +10,7 @@ public static class UpdatePlatform
     public const string ChecksumsFileName = "SHA256SUMS.txt";
     public const string UpdateErrorFileName = "update-error.txt";
 
-    public static readonly Uri ReleasesApiUri = new($"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/releases?per_page=30");
+    public static readonly Uri ReleasesApiUri = new($"https://api.github.com/repos/{RepositoryOwner}/{RepositoryName}/releases?per_page=100");
     public static readonly Uri ReleasesPageUri = new($"https://github.com/{RepositoryOwner}/{RepositoryName}/releases");
 
     public static Uri ReleaseTagUri(string tagName)

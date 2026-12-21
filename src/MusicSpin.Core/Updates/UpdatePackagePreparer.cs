@@ -345,6 +345,14 @@ public sealed class UpdatePackagePreparer(HttpClient http)
             }
 
             entry.ExtractToFile(targetPath, overwrite: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                var unixMode = (UnixFileMode)((entry.ExternalAttributes >> 16) & 0xFFF);
+                if (unixMode != UnixFileMode.None)
+                {
+                    File.SetUnixFileMode(targetPath, unixMode);
+                }
+            }
         }
     }
 
