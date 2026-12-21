@@ -87,3 +87,15 @@ public sealed class EqualizerPage(EqualizerViewModel equalizer, Notices notices)
 {
     public EqualizerViewModel Equalizer { get; } = equalizer;
 }
+
+/// <summary>Checking for and installing MusicSpin updates from GitHub Releases.</summary>
+public sealed class UpdatesPage(UpdatesViewModel updates, Notices notices) : SettingsPage("Updates", "Updates", notices)
+{
+    public UpdatesViewModel Updates { get; } = updates;
+
+    protected override Task ReadAsync()
+    {
+        Updates.RefreshDisplay();
+        return Task.CompletedTask;
+    }
+}

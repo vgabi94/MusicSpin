@@ -80,6 +80,9 @@
     <sys:Double x:Key="NavIconGap">8</sys:Double>
     <!-- Favorites' track count after its name. -->
     <sys:Double x:Key="NavCountFontSize">12</sys:Double>
+    <!-- Gap between the sidebar's Install update button and Settings. -->
+    <sys:Double x:Key="SidebarFooterGap">6</sys:Double>
+    <sys:Double x:Key="UpdateVersionOpacity">0.82</sys:Double>
     <!-- A playlist's name box while it is renamed: the entry's height (7 + text + 7, less the 1 px border each side). -->
     <Thickness x:Key="NavRenamePadding">9,6</Thickness>
 
@@ -511,6 +514,24 @@
     <sys:Double x:Key="NoticeLicenseWidth">220</sys:Double>
     <Thickness x:Key="NoticeMoreMargin">0,14,0,0</Thickness>
     <Thickness x:Key="NoticeLinkMargin">0,4,0,0</Thickness>
+    <!-- Update confirmation dialog (FigCraft: 09/10 Confirm installation, 472 wide). -->
+    <sys:Double x:Key="UpdateConfirmWidth">472</sys:Double>
+    <Thickness x:Key="UpdateConfirmPadding">24,18,24,24</Thickness>
+    <Thickness x:Key="UpdateConfirmBodyMargin">0,14,0,0</Thickness>
+    <sys:Double x:Key="UpdateConfirmBodyFontSize">14</sys:Double>
+    <sys:Double x:Key="UpdateConfirmBodyLineHeight">21</sys:Double>
+    <Thickness x:Key="UpdateConfirmLinkMargin">0,14,0,0</Thickness>
+    <sys:Double x:Key="UpdateConfirmLinkGap">8</sys:Double>
+    <sys:Double x:Key="UpdateConfirmExternalIconSize">10</sys:Double>
+    <Thickness x:Key="UpdateConfirmFeedbackMargin">0,12,0,0</Thickness>
+    <sys:Double x:Key="UpdateConfirmFeedbackGap">6</sys:Double>
+    <sys:Double x:Key="UpdateProgressHeight">4</sys:Double>
+    <CornerRadius x:Key="UpdateProgressRadius">2</CornerRadius>
+    <Thickness x:Key="UpdateConfirmFooterMargin">0,16,0,0</Thickness>
+    <Thickness x:Key="UpdateConfirmFooterPadding">0,20,0,0</Thickness>
+    <sys:Double x:Key="UpdateConfirmFooterGap">10</sys:Double>
+    <Thickness x:Key="UpdateConfirmCancelPadding">20,8</Thickness>
+    <Thickness x:Key="UpdateConfirmInstallPadding">14,8</Thickness>
     <!-- The dialog rising in (mockup: @keyframes dlg-in: from 8 px lower, at 98%). -->
     <sys:Double x:Key="DialogInOffset">8</sys:Double>
 

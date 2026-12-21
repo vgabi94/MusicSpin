@@ -78,7 +78,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         Library = new LibrarySettingsViewModel(services.Library, services.FolderPicker, services.Settings, LibraryScan, Menu, Notices, services.Time,
             services.Ui, () => ReloadAsync());
         Audio = new AudioSettingsViewModel(services.AudioDevices, services.Settings, Player, Menu, Notices, PlayerBar.Volume);
-        Settings = new SettingsViewModel(services.Settings, services.Appearance, SpinClock, Notices, Library, Audio);
+        Updates = new UpdatesViewModel(
+            services.Updates,
+            services.Settings,
+            Notices,
+            services.Time,
+            services.Ui,
+            services.Log,
+            StopForUpdateAsync,
+            () => RestartRequested?.Invoke(this, EventArgs.Empty));
+        Settings = new SettingsViewModel(services.Settings, services.Appearance, SpinClock, Notices, Library, Audio, Updates);
         Scene = new TurntableSceneViewModel(Player, NowPlaying, services.Library, services.Covers, services.Appearance, Settings, services.Time, services.Ui, Notices);
         AlbumsPage = new AlbumsPageViewModel(services.Library, services.Covers, Player, Radio, SpinClock, NowPlaying, Scene, Menu, Notices, Settings,
             services.Time);
@@ -123,7 +132,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
                 NotifyShortcutsChanged();
             }
         };
+        Layers.Register(Updates.Confirm);
+        Updates.Confirm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(UpdateConfirmViewModel.IsOpen))
+            {
+                NotifyShortcutsChanged();
+            }
+        };
     }
+
+    /// <summary>Raised once an update is installed or handed off and the window should close to finish restarting.</summary>
+    public event EventHandler? RestartRequested;
 
     public SidebarViewModel Sidebar { get; } = new();
 
@@ -256,6 +276,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     /// <summary>The output device and exclusive mode (Settings › Audio).</summary>
     public AudioSettingsViewModel Audio { get; }
 
+    /// <summary>Update checking, the sidebar's Install update button and the install confirmation dialog.</summary>
+    public UpdatesViewModel Updates { get; }
+
     /// <summary>Connects to the player and loads the library.</summary>
     public async Task InitializeAsync()
     {
@@ -263,6 +286,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         // like any other, so they take turns with each other and with a change seen while the app opens. (The library
         // lets one reader in at a time, even within this process: side by side, one could find it busy and be refused.)
         Sidebar.Navigate(Sidebar.Albums);
+        Updates.StartStartupCheck();
         await Task.WhenAll(Player.StartAsync(), ReloadAsync(page: false)).ConfigureAwait(true);
         if (Library.WatchFolders)
         {
@@ -283,8 +307,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
     [RelayCommand(CanExecute = nameof(CanUseShortcuts))]
     private Task Space() => Player.TogglePlayCommand.ExecuteAsync(null);
 
-    /// <summary>Shortcuts work unless a text box has focus, Settings is open over the window, or the app menu is open.</summary>
-    private bool CanUseShortcuts() => !IsTextInputFocused && !Settings.IsOpen && !About.IsOpen && !IsAppMenuOpen;
+    /// <summary>Shortcuts work unless a text box has focus, a dialog is open over the window, or the app menu is open.</summary>
+    private bool CanUseShortcuts() => !IsTextInputFocused && !Settings.IsOpen && !About.IsOpen && !Updates.Confirm.IsOpen && !IsAppMenuOpen;
 
     /// <summary>Ctrl+→: seeks forward, unless a text box has focus (Ctrl+arrows move its caret by words then).</summary>
     [RelayCommand(CanExecute = nameof(CanUseShortcuts), AllowConcurrentExecutions = true)]
@@ -342,6 +366,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         return Player.ShutdownAsync();
     }
 
+    /// <summary>Saves pending settings and shuts down the background player before installing an update.</summary>
+    private Task StopForUpdateAsync()
+    {
+        Settings.SavePending();
+        return Player.StopForUpdateAsync();
+    }
+
     public async ValueTask DisposeAsync()
     {
         _albumLookup?.Cancel();
@@ -355,6 +386,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IAsyncDispos
         RadioPage.Dispose();
         Library.Dispose();
         LibraryScan.Dispose();
+        Updates.Dispose();
+        (_services.Updates as IDisposable)?.Dispose();
         Radio.Dispose();
         SpinClock.Dispose();
         PlayerBar.Dispose();

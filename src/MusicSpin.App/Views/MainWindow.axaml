@@ -348,6 +348,16 @@
             <views:AboutDialog Name="AboutView" DataContext="{Binding About}" />
         </Panel>
 
+        <!-- Update confirmation dialog; above Settings so it opens from either the sidebar or Settings › Updates. -->
+        <Panel Name="UpdateConfirmLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" IsVisible="{Binding Updates.Confirm.IsOpen}">
+            <Button Name="UpdateConfirmBackdrop"
+                    Classes="backdrop"
+                    Command="{Binding Updates.Confirm.CloseCommand}"
+                    IsEnabled="{Binding Updates.Confirm.CanClose}"
+                    AutomationProperties.Name="Close update dialog" />
+            <views:UpdateConfirmDialog Name="UpdateConfirmView" DataContext="{Binding Updates.Confirm}" />
+        </Panel>
+
         <!-- The menu, over everything, under the button that opened it (MainWindow.axaml.cs places it). -->
         <Canvas Name="MenuLayer" Grid.RowSpan="3" Grid.ColumnSpan="2" IsVisible="{Binding Menu.IsOpen}">
             <Border Name="MenuBox" Classes="menu">

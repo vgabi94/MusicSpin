@@ -47,11 +47,13 @@ public sealed partial class SettingsViewModel : LayerViewModel
 
     /// <param name="library">Settings › Library (#31); none in tests of the other sections.</param>
     /// <param name="audio">Settings › Audio (#32); none in tests of the other sections.</param>
+    /// <param name="updates">Settings › Updates; none in tests of the other sections.</param>
     public SettingsViewModel(ISettingsService settings, IAppearance appearance, SpinClock spinClock, Notices notices,
-        LibrarySettingsViewModel? library = null, AudioSettingsViewModel? audio = null)
+        LibrarySettingsViewModel? library = null, AudioSettingsViewModel? audio = null, UpdatesViewModel? updates = null)
     {
         Library = library;
         Audio = audio;
+        Updates = updates;
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(appearance);
         ArgumentNullException.ThrowIfNull(spinClock);
@@ -78,6 +80,7 @@ public sealed partial class SettingsViewModel : LayerViewModel
             new ShelfPage(this, notices),
             .. library is null ? [] : new SettingsPage[] { new LibraryPage(library, notices) },
             .. audio is null ? [] : new SettingsPage[] { new AudioPage(audio, notices), new EqualizerPage(audio.Equalizer, notices) },
+            .. updates is null ? [] : new SettingsPage[] { new UpdatesPage(updates, notices) },
         ];
         SelectedPage = Pages[0];
         _ready = true;
@@ -90,6 +93,9 @@ public sealed partial class SettingsViewModel : LayerViewModel
 
     /// <summary>The output device and exclusive mode (null: there are no Audio and Equalizer pages).</summary>
     public AudioSettingsViewModel? Audio { get; }
+
+    /// <summary>Update checking and installation (null: there is no Updates page).</summary>
+    public UpdatesViewModel? Updates { get; }
 
     /// <summary>The sidebar's entries, in order (#188). A section without its view model has no page.</summary>
     public IReadOnlyList<SettingsPage> Pages { get; }

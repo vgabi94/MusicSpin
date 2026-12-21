@@ -47,7 +47,7 @@ public sealed class SettingsTests
         Assert.True(app.ViewModel.Settings.IsOpen);
     }
 
-    private static readonly string[] AllPages = ["Appearance", "Turntable", "Shelf", "Library", "Audio", "Equalizer"];
+    private static readonly string[] AllPages = ["Appearance", "Turntable", "Shelf", "Library", "Audio", "Equalizer", "Updates"];
 
     /// <summary>The sidebar entry of the page titled <paramref name="title"/>.</summary>
     private static ListBoxItem Entry(AppHarness app, string title)
@@ -188,7 +188,7 @@ public sealed class SettingsTests
         Assert.True(Has(app, "TiltBar"));
         Assert.False(Has(app, "ThemeChoice")); // one page at a time
 
-        foreach (var (title, control) in AllPages.Zip(new[] { "MotionChoice", "DesignChoice", "DepthBar", "AddFolder", "ExclusiveMode", "EqualizerSwitch" }))
+        foreach (var (title, control) in AllPages.Zip(new[] { "MotionChoice", "DesignChoice", "DepthBar", "AddFolder", "ExclusiveMode", "EqualizerSwitch", "CheckAtStartup" }))
         {
             ShowPage(app, title);
             Assert.Equal(title, Shown(app));
@@ -215,9 +215,9 @@ public sealed class SettingsTests
         Assert.Same(Entry(app, "Appearance"), Focused(app));
 
         Key(app, Avalonia.Input.Key.End, PhysicalKey.End);
-        Assert.Equal("Equalizer", Shown(app));
+        Assert.Equal("Updates", Shown(app));
         Key(app, Avalonia.Input.Key.Down, PhysicalKey.ArrowDown); // already the last
-        Assert.Equal("Equalizer", Shown(app));
+        Assert.Equal("Updates", Shown(app));
 
         Key(app, Avalonia.Input.Key.Home, PhysicalKey.Home);
         Assert.Equal("Appearance", Shown(app));

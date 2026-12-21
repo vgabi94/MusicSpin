@@ -1,0 +1,73 @@
+<!--
+  Update installation confirmation dialog (FigCraft: 09/10 Confirm installation):
+  version details, GitHub release link, progress/error feedback, Cancel and Install and restart.
+-->
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MusicSpin.App.ViewModels"
+             xmlns:controls="using:MusicSpin.App.Controls"
+             xmlns:theming="using:MusicSpin.App.Theming"
+             x:Class="MusicSpin.App.Views.UpdateConfirmDialog"
+             x:DataType="vm:UpdateConfirmViewModel">
+    <Border Name="UpdateConfirmBox"
+            Classes="dialog updateConfirm"
+            AutomationProperties.Name="{Binding Title}"
+            theming:Animate.Play="DialogInAnimation"
+            theming:Animate.Trigger="{Binding Opens}">
+        <StackPanel>
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Name="UpdateConfirmTitle" Classes="dialogTitle" Text="{Binding Title}" />
+                <Button Name="CloseUpdateConfirm"
+                        Grid.Column="1"
+                        Classes="dialogClose"
+                        Command="{Binding CloseCommand}"
+                        IsEnabled="{Binding CanClose}"
+                        ToolTip.Tip="Close (Esc)"
+                        AutomationProperties.Name="Close">
+                    <controls:Icon Data="{StaticResource Close}" />
+                </Button>
+            </Grid>
+
+            <TextBlock Name="UpdateConfirmBody" Classes="updateConfirmBody" Text="{Binding Message}" />
+
+            <Button Name="ViewReleaseLink"
+                    Classes="updateReleaseLink"
+                    Command="{Binding OpenReleaseCommand}"
+                    AutomationProperties.Name="View release on GitHub">
+                <StackPanel>
+                    <TextBlock Text="View release on GitHub" />
+                    <controls:Icon Classes="stroke" Data="{StaticResource ExternalLink}" />
+                </StackPanel>
+            </Button>
+
+            <StackPanel Name="UpdateProgressPanel" Classes="updateFeedback" IsVisible="{Binding IsBusy}">
+                <TextBlock Name="UpdateProgressText" Classes="updateProgressText" Text="{Binding ProgressText}" />
+                <ProgressBar Name="UpdateProgressBar"
+                             Classes="updateProgress"
+                             Minimum="0"
+                             Maximum="1"
+                             Value="{Binding ProgressFraction, FallbackValue=0, TargetNullValue=0}"
+                             IsIndeterminate="{Binding IsIndeterminate}" />
+            </StackPanel>
+
+            <TextBlock Name="UpdateErrorText"
+                       Classes="updateErrorText"
+                       Text="{Binding ErrorMessage}"
+                       IsVisible="{Binding HasError}" />
+
+            <Border Classes="updateConfirmFooter">
+                <StackPanel>
+                    <Button Name="CancelUpdate"
+                            Classes="settingButton updateCancel"
+                            Content="Cancel"
+                            Command="{Binding CloseCommand}"
+                            IsEnabled="{Binding CanClose}" />
+                    <Button Name="ConfirmInstallUpdate"
+                            Classes="accent updateInstall"
+                            Content="Install and restart"
+                            Command="{Binding InstallAndRestartCommand}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

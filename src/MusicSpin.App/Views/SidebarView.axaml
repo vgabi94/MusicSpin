@@ -54,18 +54,31 @@
                     <ItemsControl Name="PlaylistItems" ItemsSource="{Binding Playlists}" />
                 </StackPanel>
             </ScrollViewer>
-            <Button Name="SettingsButton"
-                    Grid.Row="1"
-                    Classes="nav"
-                    DataContext="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Settings}"
-                    Classes.on="{Binding IsOpen}"
-                    Command="{Binding OpenCommand}"
-                    AutomationProperties.Name="Settings">
-                <StackPanel>
-                    <controls:Icon Data="{StaticResource Settings}" />
-                    <TextBlock Text="Settings" />
-                </StackPanel>
-            </Button>
+            <StackPanel Grid.Row="1" Classes="sidebarFooter">
+                <Button Name="InstallUpdateButton"
+                        Classes="nav updateAvailable"
+                        DataContext="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Updates}"
+                        IsVisible="{Binding ShowSidebarInstallButton}"
+                        Command="{Binding OpenInstallConfirmationCommand}"
+                        AutomationProperties.Name="Install update">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <controls:Icon Classes="stroke" Data="{StaticResource Download}" />
+                        <TextBlock Grid.Column="1" Classes="updateLabel" Text="Install update" />
+                        <TextBlock Grid.Column="2" Classes="updateVersion" Text="{Binding AvailableVersionText}" />
+                    </Grid>
+                </Button>
+                <Button Name="SettingsButton"
+                        Classes="nav"
+                        DataContext="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Settings}"
+                        Classes.on="{Binding IsOpen}"
+                        Command="{Binding OpenCommand}"
+                        AutomationProperties.Name="Settings">
+                    <StackPanel>
+                        <controls:Icon Data="{StaticResource Settings}" />
+                        <TextBlock Text="Settings" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
     </Border>
 </UserControl>

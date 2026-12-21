@@ -120,4 +120,10 @@ public sealed record AppSettings
 
     /// <summary>The user's saved equalizer presets: name to ten band gains in dB.</summary>
     public Dictionary<string, double[]>? EqualizerPresets { get; init; }
+
+    /// <summary>Check GitHub Releases for newer stable versions when the desktop app starts (enabled by default).</summary>
+    public bool CheckForUpdatesAtStartup { get; init; } = true;
+
+    /// <summary>UTC timestamp of the last completed update check; null if never checked.</summary>
+    public DateTimeOffset? LastUpdateCheckUtc { get; init; }
 }

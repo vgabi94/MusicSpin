@@ -20,6 +20,7 @@ public static class LayerOrder
     public const int QueueSave = 25;
     public const int Settings = 30;
     public const int About = 32;
+    public const int UpdateConfirm = 34;
     public const int PlaylistRename = 35;
     public const int Menu = 40;
 }
