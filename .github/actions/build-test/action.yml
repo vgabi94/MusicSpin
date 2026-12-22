@@ -1,0 +1,106 @@
+name: Build and test
+description: Build MusicSpin (including cross-arch native msaudio), run tests with coverage, and run the CLI smoke test.
+
+inputs:
+  os:
+    description: Runner label (used for artifact names)
+    required: true
+  host-rid:
+    description: Host RID built by dotnet build
+    required: true
+  cross-rid:
+    description: Cross-architecture RID built for native/msaudio
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: global.json
+
+    # A failed download doesn't stop the tests (the FFmpeg-backed ones skip themselves, the rest still report),
+    # but the job fails at the doctor check below.
+    - name: Install FFmpeg 9.1 shared libraries (Linux/macOS)
+      if: runner.os != 'Windows'
+      continue-on-error: true
+      shell: bash
+      run: ./eng/get-ffmpeg.sh
+
+    - name: Install FFmpeg 9.1 shared libraries (Windows)
+      if: runner.os == 'Windows'
+      continue-on-error: true
+      shell: pwsh
+      run: ./eng/get-ffmpeg.ps1
+
+    - name: Restore
+      shell: bash
+      run: dotnet restore MusicSpin.slnx
+
+    - name: Build
+      shell: bash
+      run: dotnet build MusicSpin.slnx --configuration Release --no-restore
+
+    # Build (above) builds the runner's own native/msaudio RID via eng/Native.targets; build the OS's other RID here
+    # too so every release RID is proved without spinning up six extra runners (especially scarce macOS arm64 ones).
+    - name: Install the arm64 cross compiler (native/msaudio)
+      if: inputs.cross-rid == 'linux-arm64'
+      shell: bash
+      run: sudo apt-get update -q && sudo apt-get install -y -q gcc-aarch64-linux-gnu
+
+    - name: Build cross-arch native (${{ inputs.cross-rid }}) (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./eng/build-native.ps1 -Rid ${{ inputs.cross-rid }}
+
+    - name: Build cross-arch native (${{ inputs.cross-rid }}) (Linux/macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: ./eng/build-native.sh ${{ inputs.cross-rid }}
+
+    - name: Verify native binaries (${{ inputs.host-rid }}, ${{ inputs.cross-rid }})
+      shell: bash
+      run: |
+        compgen -G "native/msaudio/bin/${{ inputs.host-rid }}/*msaudio.*" > /dev/null
+        compgen -G "native/msaudio/bin/${{ inputs.cross-rid }}/*msaudio.*" > /dev/null
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: msaudio-${{ inputs.os }}
+        path: native/msaudio/bin/*/*msaudio.*
+        if-no-files-found: error
+
+    # Core and CLI tests run with code coverage of MusicSpin.Core and music-spin.dll (eng/CodeCoverage.xml), measured
+    # on each OS's own runner so Windows-only and macOS-only code counts. Every project runs even if one fails.
+    - name: Test
+      shell: bash
+      run: |
+        cov=(--coverage --coverage-output-format cobertura --coverage-settings "$PWD/eng/CodeCoverage.xml" --results-directory "$PWD/coverage")
+        failed=0
+        dotnet test --project tests/MusicSpin.Tests --configuration Release --no-build "${cov[@]}" --coverage-output core.cobertura.xml || failed=1
+        dotnet test --project tests/MusicSpin.Tests.Cli --configuration Release --no-build "${cov[@]}" --coverage-output cli.cobertura.xml || failed=1
+        dotnet test --project tests/MusicSpin.Tests.Ui --configuration Release --no-build || failed=1
+        exit $failed
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: coverage-${{ inputs.os }}
+        path: coverage/*.cobertura.xml
+        if-no-files-found: warn
+
+    # UI snapshot mismatches: the actual image and a diff per failed snapshot (tests/MusicSpin.Tests.Ui, Harness/Snapshots.cs).
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: failure()
+      with:
+        name: ui-snapshot-failures-${{ inputs.os }}
+        path: tests/MusicSpin.Tests.Ui/bin/Release/*/SnapshotFailures/
+        if-no-files-found: ignore
+
+    # Exit 6 = FFmpeg missing: the FFmpeg-backed tests above were skipped, so the job fails here.
+    - name: CLI smoke test (FFmpeg found)
+      shell: bash
+      run: |
+        dotnet run --project src/MusicSpin.Cli --configuration Release --no-build -- --help > /dev/null
+        dotnet run --project src/MusicSpin.Cli --configuration Release --no-build -- doctor --backend null --json

@@ -29,98 +29,32 @@ jobs:
         include:
           - { os: ubuntu-latest,  host_rid: linux-x64, cross_rid: linux-arm64 }
           - { os: windows-latest, host_rid: win-x64,   cross_rid: win-arm64 }
-          - { os: macos-latest,   host_rid: osx-arm64, cross_rid: osx-x64 }
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - uses: ./.github/actions/build-test
         with:
-          global-json-file: global.json
+          os: ${{ matrix.os }}
+          host-rid: ${{ matrix.host_rid }}
+          cross-rid: ${{ matrix.cross_rid }}
 
-      # A failed download doesn't stop the tests (the FFmpeg-backed ones skip themselves, the rest still report),
-      # but the job fails at the doctor check below.
-      - name: Install FFmpeg 9.1 shared libraries (Linux/macOS)
-        if: runner.os != 'Windows'
-        continue-on-error: true
-        run: ./eng/get-ffmpeg.sh
+  # Runs in parallel with build-test but stays out of the required CI gate so scarce hosted macOS arm64 runners
+  # never block PR merges when GitHub's macOS pool is saturated.
+  build-test-macos:
+    name: macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install FFmpeg 9.1 shared libraries (Windows)
-        if: runner.os == 'Windows'
-        continue-on-error: true
-        shell: pwsh
-        run: ./eng/get-ffmpeg.ps1
-
-      - name: Restore
-        run: dotnet restore MusicSpin.slnx
-
-      - name: Build
-        run: dotnet build MusicSpin.slnx --configuration Release --no-restore
-
-      # Build (above) builds the runner's own native/msaudio RID via eng/Native.targets; build the OS's other RID here
-      # too so every release RID is proved without spinning up six extra runners (especially scarce macOS arm64 ones).
-      - name: Install the arm64 cross compiler (native/msaudio)
-        if: matrix.cross_rid == 'linux-arm64'
-        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-aarch64-linux-gnu
-
-      - name: Build cross-arch native (${{ matrix.cross_rid }}) (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./eng/build-native.ps1 -Rid ${{ matrix.cross_rid }}
-
-      - name: Build cross-arch native (${{ matrix.cross_rid }}) (Linux/macOS)
-        if: runner.os != 'Windows'
-        run: ./eng/build-native.sh ${{ matrix.cross_rid }}
-
-      - name: Verify native binaries (${{ matrix.host_rid }}, ${{ matrix.cross_rid }})
-        shell: bash
-        run: |
-          compgen -G "native/msaudio/bin/${{ matrix.host_rid }}/*msaudio.*" > /dev/null
-          compgen -G "native/msaudio/bin/${{ matrix.cross_rid }}/*msaudio.*" > /dev/null
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/build-test
         with:
-          name: msaudio-${{ matrix.os }}
-          path: native/msaudio/bin/*/*msaudio.*
-          if-no-files-found: error
+          os: macos-latest
+          host-rid: osx-arm64
+          cross-rid: osx-x64
 
-      # Core and CLI tests run with code coverage of MusicSpin.Core and music-spin.dll (eng/CodeCoverage.xml), measured
-      # on each OS's own runner so Windows-only and macOS-only code counts. Every project runs even if one fails.
-      - name: Test
-        shell: bash
-        run: |
-          cov=(--coverage --coverage-output-format cobertura --coverage-settings "$PWD/eng/CodeCoverage.xml" --results-directory "$PWD/coverage")
-          failed=0
-          dotnet test --project tests/MusicSpin.Tests --configuration Release --no-build "${cov[@]}" --coverage-output core.cobertura.xml || failed=1
-          dotnet test --project tests/MusicSpin.Tests.Cli --configuration Release --no-build "${cov[@]}" --coverage-output cli.cobertura.xml || failed=1
-          dotnet test --project tests/MusicSpin.Tests.Ui --configuration Release --no-build || failed=1
-          exit $failed
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: coverage-${{ matrix.os }}
-          path: coverage/*.cobertura.xml
-          if-no-files-found: warn
-
-      # UI snapshot mismatches: the actual image and a diff per failed snapshot (tests/MusicSpin.Tests.Ui, Harness/Snapshots.cs).
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: ui-snapshot-failures-${{ matrix.os }}
-          path: tests/MusicSpin.Tests.Ui/bin/Release/*/SnapshotFailures/
-          if-no-files-found: ignore
-
-      # Exit 6 = FFmpeg missing: the FFmpeg-backed tests above were skipped, so the job fails here.
-      - name: CLI smoke test (FFmpeg found)
-        shell: bash
-        run: |
-          dotnet run --project src/MusicSpin.Cli --configuration Release --no-build -- --help > /dev/null
-          dotnet run --project src/MusicSpin.Cli --configuration Release --no-build -- doctor --backend null --json
-
-  # The check the "Protect main" ruleset requires (named CI): green only when the build, native RIDs and tests passed
-  # on every OS.
+  # The check the "Protect main" ruleset requires (named CI): green once Ubuntu and Windows pass.
   ci:
     name: CI
     needs: build-test
@@ -128,13 +62,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Every OS passed
+      - name: Required OSes passed
         run: '[[ "${{ needs.build-test.result }}" == success ]]'
 
   # Merges the per-OS Cobertura files into the run's summary page. Informational: never fails the run.
   coverage-summary:
     name: coverage summary
-    needs: build-test
+    needs: [build-test, build-test-macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
