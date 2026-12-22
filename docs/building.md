@@ -102,7 +102,7 @@ Only the `.ico`, the 64 px PNG and the 128 px PNG are Avalonia resources. The ma
 
 **`ci.yml`** (push to `main`, pull requests, manual). A new push to a pull request cancels the run still in progress on it.
 
-- matrix: `ubuntu-latest`, `windows-latest`, `macos-latest`;
+- required gate (`CI`): `ubuntu-latest` and `windows-latest`; `macos-latest` runs in parallel with the same build and test steps as a non-blocking check so scarce hosted macOS arm64 runners never hold up PR merges;
 - installs FFmpeg 9.1 with `eng/get-ffmpeg.sh` / `.ps1`;
 - `dotnet restore`, `dotnet build -c Release` (which builds the host RID's `native/msaudio`), cross-architecture `native/msaudio` build (`linux-arm64`, `win-arm64`, `osx-x64`) on the same runner, then the three test projects, the Core and CLI ones with code coverage (see [Coverage](#coverage)). Every project runs even if an earlier one fails;
 - CLI smoke test: `music-spin --help`, and `doctor --backend null --json`, which must exit 0. If the FFmpeg download failed, the FFmpeg-backed tests skip themselves and this step fails the job (exit 6);
