@@ -12,16 +12,16 @@
 ```bash
 ./eng/get-ffmpeg.sh                     # once; installs to ~/.local/share/MusicSpin/ffmpeg
 dotnet build MusicSpin.slnx
-MUSICSPIN_CLI="$PWD/src/MusicSpin.Cli/bin/Debug/net10.0/music-spin" dotnet run --project src/MusicSpin.App  # the app starts the player with the CLI
+MUSICSPIN_CLI="$PWD/src/MusicSpin.Cli/bin/Release/net10.0/music-spin" dotnet run --project src/MusicSpin.App  # the app starts the player with the CLI
 dotnet run --project src/MusicSpin.Cli -- info ~/Music/track.flac
 dotnet run --project src/MusicSpin.Cli -- doctor
 ```
 
-`Directory.Build.props` enables nullable reference types, `AnalysisLevel=10.0-recommended` and **`TreatWarningsAsErrors`**, so analyzer warnings break the build.
+`Directory.Build.props` defaults `Configuration` to `Release`, disables local PDB emission (and `Directory.Build.targets` strips dependency PDBs), and enables nullable reference types, `AnalysisLevel=10.0-recommended` and **`TreatWarningsAsErrors`**, so analyzer warnings break the build.
 
-Perf markers (`EnablePerfMarkers`, see [Diagnostics](diagnostics.md#performance-markers)) default on for Debug and off for Release. Public `eng/publish.sh` / `eng/publish.ps1` pass `-p:EnablePerfMarkers=false` either way. An optimized build that includes them is `dotnet build -c Release -p:EnablePerfMarkers=true`.
+Perf markers (`EnablePerfMarkers`, see [Diagnostics](diagnostics.md#performance-markers)) default off for Release (and on for Debug). Public `eng/publish.sh` / `eng/publish.ps1` pass `-p:EnablePerfMarkers=false` either way. An optimized build that includes them is `dotnet build -c Release -p:EnablePerfMarkers=true`.
 
-During development the default data folder is `.usrdata` inside the build output (e.g. `src/MusicSpin.Cli/bin/Debug/net10.0/.usrdata`). To share one data folder between builds, point them at the same folder with `--data-dir` or `MUSICSPIN_DATA_DIR` (see [Data folder](getting-started.md#data-folder)).
+During development the default data folder is `.usrdata` inside the build output (e.g. `src/MusicSpin.Cli/bin/Release/net10.0/.usrdata`). To share one data folder between builds, point them at the same folder with `--data-dir` or `MUSICSPIN_DATA_DIR` (see [Data folder](getting-started.md#data-folder)).
 
 **No automatic migrations.** The library schema (`library.db`) and the `queue.json` format are not converted automatically on a format change. When a change bumps `LibraryDatabase.SchemaVersion` / `QueueSnapshot.CurrentVersion`, an older `library.db` fails with exit 10 ("created by a different MusicSpin version"), and an older `queue.json` is set aside as `queue.json.bad`. Delete `library.db` from the data folder and run `library add` / `library scan` again to rebuild.
 

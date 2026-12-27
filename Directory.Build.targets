@@ -6,4 +6,19 @@
   <PropertyGroup Condition="'$(EnablePerfMarkers)' == 'true'">
     <DefineConstants>$(DefineConstants);PERF_MARKERS</DefineConstants>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(DebugType)' == 'none'">
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <!--
+    Never copy dependency PDBs (e.g. SkiaSharp/HarfBuzzSharp native PDBs, ~304 MB per build) into bin/.
+  -->
+  <Target Name="StripDependencyPdbs" AfterTargets="ResolvePackageAssets;ResolveAssemblyReferences">
+    <ItemGroup>
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 </Project>

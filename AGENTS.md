@@ -50,6 +50,11 @@ A release bump changes only `<Version>` in `Directory.Build.props`. The tag is `
 - No force-pushes. Fix things with new commits.
 - Tests must cover unhappy paths, not just the happy path.
 
+## Builds
+
+- Build and test in `Release` only (`dotnet build MusicSpin.slnx` and `dotnet test --solution MusicSpin.slnx` default to `Release` with PDBs disabled).
+- Do not build `Debug` or invent throwaway `-c <Name>` configurations (`Check`, `Verify`, etc.): each extra configuration duplicates hundreds of MB of native runtime assets under `bin/`.
+
 ## Tests and timing
 
 Tests must wait for state, not for time. Prefer:

@@ -1,4 +1,7 @@
 <Solution>
+  <Configurations>
+    <BuildType Name="Release" />
+  </Configurations>
   <Folder Name="/src/">
     <Project Path="src/MusicSpin.Core/MusicSpin.Core.csproj" />
     <Project Path="src/MusicSpin.App/MusicSpin.App.csproj" />
